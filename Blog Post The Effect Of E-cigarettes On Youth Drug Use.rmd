@@ -1,0 +1,493 @@
+---
+title: "The Effect of E-Cigarettes on Youth Drug Use"
+author: "Christopher Pedersen"
+date: "May 20, 2022"
+output: 
+  prettydoc::html_pretty:
+    theme: leonids
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r, read in data, include=FALSE}
+yrbss <- read.csv("yrbss.csv")
+```
+
+```{r, libraries, include=FALSE}
+# We want this library for a number of functions and tools (i.e. ggplot, case_when, rename, %>%)
+library(tidyverse)
+
+# We want this library to calculate summary statistics (summarySE)
+library(Rmisc)
+
+# We want this library to scale our graphs in a particular way
+library(scales)
+
+# We want this library to be able to display our plots all together and combine their legends
+library(patchwork)
+
+# We want this library to make our regression results look nice
+library(stargazer)
+
+# We want this library to display summary statistics nicely in the appendix
+library(vtable)
+```
+
+E-cigarette usage has emerged across the world as a nicotine alternative to traditional cigarettes. Entering the U.S. market in 2007, e-cigarettes have quickly become the most commonly used tobacco product among U.S. youth and high school students in particular (CDC 2018). Many youth in the U.S. have reported reasons for e-cigarette use including flavoring, accessibility, and perceptions of safety (Lywinski et al. 2022). Not only do e-cigarettes introduce harmful toxins that can exacerbate respiratory issues and cause cancer, but when consumed in adolescence, nicotine increases risk of future drug addiction (Taylor et al. 2014). The perceptions of safety about vaping among U.S. high school students is leading an alarming number of students to start, which may lead to the consumption and addiction of potentially more harmful drugs.
+
+Exploring the Youth Risk Behavior Surveillance System (YRBSS) from the CDC from 1991 to 2019, I seek to answer the question: What is the effect of e-cigarettes on drug use among high school students in the United States? The answer to this question may reveal the true effect that e-cigarettes has had on high school students since 2007 and provide evidence for further impacts of vaping.
+
+## Cocaine, Steroid, Heroin, and Meth Use
+
+Cocaine, steroids, heroin, and meth are all drugs that are used less frequently by youth compared to other more accessible alternatives like alcohol and marijuana (NIH 2014). Despite being less accessible, high school students have reported extensive use of all four drugs in the YRBSS surveys. Cocaine has historically seen the highest use of the four, gathering higher proportions of high school survey respondents (Figure 1). Despite the research that suggests that nicotine use increases the risk of future drug addiction, mean cocaine, steroid, and meth use appear to have dropped after the introduction of e-cigarettes (Figure 1; see appendix for values). Less students overall reported using these three drugs. However, when looking at heroin use after the introduction of e-cigarettes, use increased with about 2.4% of respondents reporting using heroin, compared to the 1.3% before e-cigarettes (see appendix for values). The increase in heroin use we are observing in our figures is likely due to the opioid epidemic in the United States at the moment. There is an increasing number of people engaging with these drugs, potentially resulting in our data reflecting. With more adults engaging with these drugs, drug availability to high school students may be higher, explaining the increase in proportional use.
+
+However, the variation in drug use cannot be solely be attributed to the presence of e-cigarettes in the United States. There are other factors including age and race that could have led to an variation in drug use among high school students between 1991 and 2019 (see appendix). When these factors are taken into consideration, the likelihood of using cocaine, steroids, heroin, and meth increased as vaping habits increased in frequency (see appendix). Other factors proved to not have an impact on drug use (see appendix). In particular, if a student was white, their race proved to have no impact on their cocaine use. Similarly, if a student was black, their race proved to have no impact on their steroid use.
+
+The case of high school students in the United States presents evidence that vaping and increased use of e-cigarettes is leading to a higher likelihood to use cocaine, steroids, heroin, and meth among youth populations. Although mean use of cocaine, steroids, and meth fell after the introduction of e-cigarettes, vaping has still proven to increase the likelihood on a high school student engaging with these drugs. The cause for the overall decline in use for these three drugs could be related availability, this is a potential subject for future research.
+
+```{r, cocaine summary stats, include=FALSE}
+# Calculates the summary statistics of the used_cocaine variable, grouped by whether or not vapes were present
+summary_stats_cocaine <- summarySE(yrbss, measurevar = "used_cocaine", groupvars = c("vapes_present"), na.rm = TRUE)
+```
+
+```{r, cocaine bar graph, include=FALSE}
+# Drop missing value row
+summary_stats_cocaine2 <- summary_stats_cocaine %>%
+  na.omit()
+
+# Generate a palette for us to pull from
+cbbPalette <- c("#000000", "#E69F00")
+
+# Plot
+cocaine_bar <- ggplot(summary_stats_cocaine2, aes(x = vapes_present, y = used_cocaine)) +
+  # Implements bar graph
+  geom_bar(position=position_dodge(), stat="identity", aes(fill = cbbPalette)) +
+  # Adds error bars to represent the confidence interval for each bar
+  geom_errorbar(aes(ymin=used_cocaine - se, ymax= used_cocaine + se), width=.2) +
+  # Adds mean point to the top of each bar
+  geom_point() +
+  # Sets the y-axis scale for the graph
+  scale_y_continuous(limits=c(0.03,0.10),oob = rescale_none) +
+  # Labels the legend
+  scale_fill_discrete(name = "Presence of E-cigarettes in US", labels = c("Not Present", "Present")) +
+  # Assigns title to graph
+  ggtitle("Cocaine Use") +
+  # Renames the y-axis
+  ylab("Prop of Survey Respondents") +
+  # Removes all text and labels from x-axis because our legend does that for us
+  theme(axis.title.x=element_blank(),
+        axis.text.x=element_blank(),
+        axis.ticks.x=element_blank())
+```
+
+```{r, steroid summary stats, include=FALSE}
+# Calculates the summary statistics of the used_steroid variable, grouped by whether or not vapes were present
+summary_stats_steroid <- summarySE(yrbss, measurevar = "used_steroid", groupvars = c("vapes_present"), na.rm = TRUE)
+```
+
+```{r, steroid bar graph, include=FALSE}
+# Drop missing value row
+summary_stats_steroid2 <- summary_stats_steroid %>%
+  na.omit()
+
+# Plot
+steroid_bar <- ggplot(summary_stats_steroid2, aes(x = vapes_present, y = used_steroid)) + 
+  # Implements bar graph
+  geom_bar(position=position_dodge(), stat="identity", aes(fill = cbbPalette)) +
+  # Adds error bars to represent the confidence interval for each bar
+  geom_errorbar(aes(ymin=used_steroid - se, ymax= used_steroid + se), width=.2) +
+  # Adds mean point to the top of each bar
+  geom_point() +
+  # Sets the y-axis scale for the graph
+  scale_y_continuous(limits=c(0,0.05),oob = rescale_none) +
+  # Labels the legend
+  scale_fill_discrete(name = "Presence of E-cigarettes in US", labels = c("Not Present", "Present")) +
+  # Assigns title to graph
+  ggtitle("Steroid Use") +
+  # Renames the y-axis
+  ylab("Prop of Survey Respondents") +
+  # Removes all text and labels from x-axis because our legend does that for us
+  theme(axis.title.x=element_blank(),
+        axis.text.x=element_blank(),
+        axis.ticks.x=element_blank())
+```
+
+```{r, heroin summary stats, include=FALSE}
+# Calculates the summary statistics of the used_heroin variable, grouped by whether or not vapes were present
+summary_stats_heroin <- summarySE(yrbss, measurevar = "used_heroin", groupvars = c("vapes_present"), na.rm = TRUE)
+```
+
+```{r, heroin bar graph, include=FALSE}
+# Drop missing value row
+summary_stats_heroin2 <- summary_stats_heroin %>%
+  na.omit()
+
+# Plot
+heroin_bar <- ggplot(summary_stats_heroin2, aes(x = vapes_present, y = used_heroin)) + 
+  # Implements bar graph
+  geom_bar(position=position_dodge(), stat="identity", aes(fill = cbbPalette)) +
+  # Adds error bars to represent the confidence interval for each bar
+  geom_errorbar(aes(ymin=used_heroin - se, ymax= used_heroin + se), width=.2) +
+  # Adds mean point to the top of each bar
+  geom_point() +
+  # Sets the y-axis scale for the graph
+  scale_y_continuous(limits=c(0,0.05),oob = rescale_none) +
+  # Labels the legend
+  scale_fill_discrete(name = "Presence of E-cigarettes in US", labels = c("Not Present", "Present")) +
+  # Assigns title to graph
+  ggtitle("Heroin Use") +
+  # Renames the y-axis
+  ylab("Prop of Survey Respondents") +
+  # Removes all text and labels from x-axis because our legend does that for us
+  theme(axis.title.x=element_blank(),
+        axis.text.x=element_blank(),
+        axis.ticks.x=element_blank())
+```
+
+```{r, meth summary stats, include=FALSE}
+# Calculates the summary statistics of the used_steroid variable, grouped by whether or not vapes were present
+summary_stats_meth <- summarySE(yrbss, measurevar = "used_meth", groupvars = c("vapes_present"), na.rm = TRUE)
+```
+
+```{r, meth bar graph, include=FALSE}
+# Drop missing value row
+summary_stats_meth2 <- summary_stats_meth %>%
+  na.omit()
+
+# Plot
+meth_bar <- ggplot(summary_stats_meth2, aes(x = vapes_present, y = used_meth)) + 
+  # Implements bar graph
+  geom_bar(position=position_dodge(), stat="identity", aes(fill = cbbPalette)) +
+  # Adds error bars to represent the confidence interval for each bar
+  geom_errorbar(aes(ymin=used_meth - se, ymax= used_meth + se), width=.2) +
+  # Adds mean point to the top of each bar
+  geom_point() +
+  # Sets the y-axis scale for the graph
+  scale_y_continuous(limits=c(0,0.05),oob = rescale_none) +
+  # Labels the legend
+  scale_fill_discrete(name = "Presence of E-cigarettes in US", labels = c("Not Present", "Present")) +
+  # Assigns title to graph
+  ggtitle("Meth Use") +
+  # Renames the y-axis
+  ylab("Prop of Survey Respondents") +
+  # Removes all text and labels from x-axis because our legend does that for us
+  theme(axis.title.x=element_blank(),
+        axis.text.x=element_blank(),
+        axis.ticks.x=element_blank())
+```
+
+```{r, patchwork bar graphs other drugs, echo=FALSE, message=FALSE, warning=FALSE}
+# This line displays all of the bar graphs we made above in one single output, collects all the legends
+cocaine_bar + steroid_bar + heroin_bar + meth_bar +
+  plot_layout(guides = 'collect')
+```
+
+Figure 1. Mean proportion (+- SE) of survey respondents who reported using the respective drug. Data consists of Youth Behavioral Risk Surveys from 1991 to 2019 (Source: CDC).
+
+## Alcohol Use
+
+As a tobacco product, e-cigarettes should be considered along with alcohol as together, they are most frequently used by youth (NIH 2014). According to the YRBSS data, when controlling for age and race, if a high school student never engages in vaping, their likelihood of never using alcohol is significantly higher than a student that vapes more frequently (Figure 2; appendix for values). If a student vapes sometimes, their likelihood to consume alcohol only sometimes is higher than a student who vapes often or never (Figure 2; appendix for values). But if a high school student vapes often, their likelihood of consuming alcohol often is much higher compared to someone with less frequent vaping habits (Figure 2; appendix for values). As vaping habits become more frequent, the likelihood of a students engaging with alcohol more frequently becomes higher, except for "sometimes" alcohol frequency. Students who vape sometimes are more likely to drink alcohol sometimes than a student who vapes often. This is representative of the next result, where the student who vapes often is instead more likely to drink alcohol often.
+
+Race and age both contribute to the frequency that a YRBSS respondent consumes alcohol. Therefore, along with race and age, e-cigarette habits appear to affect the likelihood that a high school student will consume alcohol. If a student vapes more, their chances of consuming greater amounts of alcohol is much higher than a student that does not vape at all (see appendix for values).
+
+```{r, alcohol regressions, include = FALSE}
+# Storing regression results and reading coefficients
+result.1 <- lm(never_alc ~ currently_vape + age + race, data = yrbss)
+summary(result.1)
+result.1$coefficients
+
+result.2 <- lm(sometimes_alc ~ currently_vape + age + race, data = yrbss)
+summary(result.2)
+result.2$coefficients
+
+result.3 <- lm(often_alc ~ currently_vape + age + race, data = yrbss)
+summary(result.3)
+result.3$coefficients
+
+# Taking coefficients from regression results, combining them into `coefs` variable and combining to coefficient dataframe for alcohol
+coef_dfrm_alc <- data.frame(coefs = c(result.1$coefficients[1], result.1$coefficients[1] + result.1$coefficients[3], result.1$coefficients[1] + result.1$coefficients[2], 
+                                      result.2$coefficients[1], result.2$coefficients[1] + result.2$coefficients[3], result.2$coefficients[1]+ result.2$coefficients[2], 
+                                      result.3$coefficients[1], result.3$coefficients[1] + result.3$coefficients[3], result.3$coefficients[1] + result.3$coefficients[2]),
+                            model = rep(c("Never", "Sometimes", "Often"), each = 3),
+                            vaping_habits = rep(c("never_vape", "sometimes_vape", "often_vape")))
+```
+
+```{r, alcohol bar graph, echo=FALSE, message=FALSE, warning=FALSE}
+coef_dfrm_alc$vaping_habits <- reorder(coef_dfrm_alc$vaping_habits, coef_dfrm_alc$coefs)
+
+coef_dfrm_alc$model <- reorder(coef_dfrm_alc$model, -coef_dfrm_alc$coefs)
+
+ggplot(coef_dfrm_alc, aes(x = model, y = coefs, fill = vaping_habits)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  scale_fill_discrete(name = "Vaping Habits", labels = c("Never Vape", "Sometimes Vape", "Often Vape")) +
+  ggtitle("Effects on Alcohol Use as a Result of Vaping Habits") +
+  xlab("Alcohol Use Frequency") +
+  ylab("Likelihood")
+```
+
+Figure 2. Likelihood of using alcohol at given frequency, considering vaping habits. Points plotted are taken from different regressions that include race and age as control variables. Data consists of Youth Behavioral Risk Surveys from 1991 to 2019 (Source: CDC).
+
+## Marijuana Use
+
+Marijuana is closely related to e-cigarettes, especially among youth. E-cigarettes predict marijuana use later on, especially within younger individuals (Dai et al. 2018). Youth who experiment with e-cigarettes may use the same device or be inclined to use a similar device to vape marijuana (Dai et al. 2018). Furthering this conclusion, a high school student that never vapes is much more likely to not engage with marijuana than a student that vapes more frequently (Figure 3; appendix for values). Similar to alcohol consumption, a student that vapes sometimes is more likely to consume marijuana sometimes than a student that never vapes or vapes often (Figure 3). Lastly, a student that vapes often is more likely to consume marijuana often than a student that vapes less frequently (Figure 3).
+
+Therefore, based on survey results of high school students from 1991 to 2019, e-cigarettes appear to impact the frequency that someone will engage with marijuana. This is consistent with past research and supports the conclusion that vaping can lead to greater marijuana use, especially within youth populations.
+
+```{r, marijuana regressions, include = FALSE}
+# Storing regression results and reading coefficients
+mjresult.1 <- lm(never_marijuana ~ currently_vape + age + race, data = yrbss)
+summary(mjresult.1)
+mjresult.1$coefficients
+
+mjresult.2 <- lm(sometimes_marijuana ~ currently_vape + age + race, data = yrbss)
+summary(mjresult.2)
+mjresult.2$coefficients
+
+mjresult.3 <- lm(often_marijuana ~ currently_vape + age + race, data = yrbss)
+summary(mjresult.3)
+mjresult.3$coefficients
+
+# Taking coefficients from regression results, combining them into `coefs` variable and combining to coefficient dataframe for marijuana
+coef_dfrm_mj <- data.frame(coefs = c(mjresult.1$coefficients[1], mjresult.1$coefficients[1] + mjresult.1$coefficients[3], mjresult.1$coefficients[1] + mjresult.1$coefficients[2], 
+                                      mjresult.2$coefficients[1], mjresult.2$coefficients[1] + mjresult.2$coefficients[3], mjresult.2$coefficients[1] + mjresult.2$coefficients[2], 
+                                      mjresult.3$coefficients[1], mjresult.3$coefficients[1] + mjresult.3$coefficients[3], mjresult.3$coefficients[1] + mjresult.3$coefficients[2]),
+                            model = rep(c("Never", "Sometimes", "Often"), each = 3),
+                            vaping_habits = rep(c("never_vape", "often_vape", "sometimes_vape")))
+```
+
+```{r, marijuana bar graph, echo=FALSE, message=FALSE, warning=FALSE}
+coef_dfrm_mj$vaping_habits <- reorder(coef_dfrm_mj$vaping_habits, coef_dfrm_mj$coefs)
+
+coef_dfrm_mj$model <- reorder(coef_dfrm_mj$model, -coef_dfrm_mj$coefs)
+
+ggplot(coef_dfrm_mj, aes(x = model, y = coefs, fill = vaping_habits)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  scale_fill_discrete(name = "Vaping Habits", labels = c("Never Vape", "Often Vape", "Sometimes Vape")) +
+  ggtitle("Effects on Marijuana Use as a Result of Vaping Habits") +
+  xlab("Marijuana Use Frequency") +
+  ylab("Likelihood")
+```
+
+Figure 3. Likelihood of using marijuana at given frequency, considering vaping habits. Points plotted are taken from different regressions that include race and age as control variables. Data consists of Youth Behavioral Risk Surveys from 1991 to 2019 (Source: CDC).
+
+## Conclusion
+
+An analysis of the Youth Risk Behavior Surveillance System shows that since the introduction of e-cigarettes to the US market in 2007, high school students that report vaping have also reported increase drug use. Cocaine, steroids, heroin, meth, alcohol, and marijuana were all noticeably impacted by vaping habits. As e-cigarette companies continue to market to younger generations, e-cigarette usage consistently rises among high school students. By understanding the impact that these devices are having on younger generations, people in power can take control of the distribution of these devices to prevent future health issues and drug addiction within the population. 
+
+E-cigarettes should be regulated more effectively. Their impacts can already be seen just 12 years after their introduction to the US.
+
+How will policy-makers react? What is the future of e-cigarettes and youth in the United States? What is the future of their drug use?
+
+## Bibliography
+
+Centers for Disease Control and Prevention. "Surgeon General’s Advisory on E-cigarette Use Among Youth." Accessed May 12, 2022. https://www.cdc.gov/tobacco/basic_information/e-cigarettes/surgeon-general-advisory/index.html.
+
+Dai, Hongying, Delwyn Catley, Kimber P. Richter, Kathy Goggin, and Edward F. Ellerback. 2017. "Electronic cigarettes and future marijuana use: A longitudinal study." Pediatrics 141, no. 141 (2017). https://doi.org/10.1542/peds.2017-3787.
+
+Lywinski, Lynnetee Nathalie, John A. Naslund, Christopher J. Miller, and Mark J. Eisenberg. 2022. "Global youth vaping and respiratory health: epidemiology, interventions, and policies." npj Primary Care Respiratory Medicine 32, no. 14 (2022). https://doi.org/10.1038/s41533-022-00277-9.
+
+National Institute on Drug Abuse. "What drugs are most frequently used by adolescents?" Accessed May 17, 2022. https://nida.nih.gov/publications/principles-adolescent-substance-use-disorder-treatment-research-based-guide/frequently-asked-questions/what-drugs-are-most-frequently-used-by-adolescents#:~:text=Alcohol%20and%20tobacco%20are%20the,substances%20differ%20between%20age%20groups.
+
+Taylor, Gemma, Ann McNeill, Alan Girling, Amanda Farley, Nicola Lindson-Hawley, and Paul Aveyard. 2014. "Change in mental health after smoking cessation: systematic review and meta-analysis." BMJ 348, no. g1151 (2014). https://doi.org/10.1136/bmj.g1151.
+
+## Appendix
+
+### Data Description
+
+1. Youth Risk Behavior Surveillance System (YRBSS) (Source: [Centers for Disease Control and Prevention](https://www.cdc.gov/healthyyouth/data/yrbs/data.htm))
+
+This dataset contains data on six categories of health-related behaviors that contribute to the leading causes of death and disability among youth and adults during the time period 1991-2019. The unit of observation is high school individuals and there are a total of 217,340 observations.
+
+### Hypothesis being tested: E-cigarette usages influences a high school students' use of other drugs.
+
+Omitted variables ‘age’ and ‘race’ have been controlled for to effectively study the effect of e-cigarette usage on drug use.
+
+![](DAG.jpg)
+
+### Summary Statistics for Cocaine, Steroid, Heroin, and Meth Use
+
+```{r, summary cocaine, echo=FALSE, message=FALSE, warning=FALSE}
+st(yrbss, vars = c("used_cocaine", "used_steroid", "used_heroin", "used_meth"), group = "vapes_present")
+```
+
+### Regressions for never_alc model
+
+(1) $$ never_alc = \alpha + \beta currently_vape + \epsilon $$
+
+(2) $$ never_alc = \alpha + \beta currently_vape + age + \epsilon $$
+
+(3) $$ never_alc = \alpha + \beta currently_vape + age + race + \epsilon $$
+
+```{r, never alcohol with controls, include=FALSE}
+result1never <- lm(never_alc ~ currently_vape, data = yrbss)
+result2never <- lm(never_alc ~ currently_vape + age, data = yrbss)
+result3never <- lm(never_alc ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, never table, results='asis', echo=FALSE, message=FALSE}
+stargazer(result1never, result2never, result3never, title="Results", align=TRUE, type="html")
+```
+
+### Regressions for sometimes_alc model
+
+(1) $$ sometimes_alc = \alpha + \beta currently_vape + \epsilon $$
+
+(2) $$ sometimes_alc = \alpha + \beta currently_vape + age + \epsilon $$
+
+(3) $$ sometimes_alc = \alpha + \beta currently_vape + age + race + \epsilon $$
+
+```{r, sometimes alcohol with controls, include=FALSE}
+result1sometimes <- lm(sometimes_alc ~ currently_vape, data = yrbss)
+result2sometimes <- lm(sometimes_alc ~ currently_vape + age, data = yrbss)
+result3sometimes <- lm(sometimes_alc ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, sometimes table, results='asis', echo=FALSE, message=FALSE}
+stargazer(result1sometimes, result2sometimes, result3sometimes, title="Results", align=TRUE, type="html")
+```
+
+### Regressions for often_alc model
+
+(1) $$ often_alc = \alpha + \beta currently_vape + \epsilon $$
+
+(2) $$ often_alc = \alpha + \beta currently_vape + age + \epsilon $$
+
+(3) $$ often_alc = \alpha + \beta currently_vape + age + race + \epsilon $$
+
+```{r, often alcohol with controls, include=FALSE}
+result1often <- lm(often_alc ~ currently_vape, data = yrbss)
+result2often <- lm(often_alc ~ currently_vape + age, data = yrbss)
+result3often <- lm(often_alc ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, often table, results='asis', echo=FALSE, message=FALSE}
+stargazer(result1often, result2often, result3often, title="Results", align=TRUE, type="html")
+```
+
+### Regressions for never_marijuana model
+
+(1) $$ never_marijuana = \alpha + \beta currently_vape + \epsilon $$
+
+(2) $$ never_marijuana = \alpha + \beta currently_vape + age + \epsilon $$
+
+(3) $$ never_marijuana = \alpha + \beta currently_vape + age + race + \epsilon $$
+
+```{r, never mj with controls, include=FALSE}
+result1nevermj <- lm(never_marijuana ~ currently_vape, data = yrbss)
+result2nevermj <- lm(never_marijuana ~ currently_vape + age, data = yrbss)
+result3nevermj <- lm(never_marijuana ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, never mj table, results='asis', echo=FALSE, message=FALSE}
+stargazer(result1nevermj, result2nevermj, result3nevermj, title="Results", align=TRUE, type="html")
+```
+
+### Regressions for sometimes_marijuana model
+
+(1) $$ sometimes_marijuana = \alpha + \beta currently_vape + \epsilon $$
+
+(2) $$ sometimes_marijuana = \alpha + \beta currently_vape + age + \epsilon $$
+
+(3) $$ sometimes_marijuana = \alpha + \beta currently_vape + age + race + \epsilon $$
+
+```{r, sometimes mj with controls, include=FALSE}
+result1sometimesmj <- lm(sometimes_marijuana ~ currently_vape, data = yrbss)
+result2sometimesmj <- lm(sometimes_marijuana ~ currently_vape + age, data = yrbss)
+result3sometimesmj <- lm(sometimes_marijuana ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, sometimes mj table, results='asis', echo=FALSE, message=FALSE}
+stargazer(result1sometimesmj, result2sometimesmj, result3sometimesmj, title="Results", align=TRUE, type="html")
+```
+
+### Regressions for often_marijuana model
+
+(1) $$ often_marijuana = \alpha + \beta currently_vape + \epsilon $$
+
+(2) $$ often_marijuana = \alpha + \beta currently_vape + age + \epsilon $$
+
+(3) $$ often_marijuana = \alpha + \beta currently_vape + age + race + \epsilon $$
+
+```{r, often mj with controls, include=FALSE}
+result1oftenmj <- lm(often_marijuana ~ currently_vape, data = yrbss)
+result2oftenmj <- lm(often_marijuana ~ currently_vape + age, data = yrbss)
+result3oftenmj <- lm(often_marijuana ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, often mj table, results='asis', echo=FALSE, message=FALSE}
+stargazer(result1oftenmj, result2oftenmj, result3oftenmj, title="Results", align=TRUE, type="html")
+```
+
+### Regression: Regress E-cigarette usage against cocaine use
+
+(1) $$ used_cocaine = \alpha + \beta currently_vape + \epsilon $$
+
+(2) $$ used_cocaine = \alpha + \beta currently_vape + age + \epsilon $$
+
+(3) $$ used_cocaine = \alpha + \beta currently_vape + age + race + \epsilon $$
+
+```{r, e-cigarettes on cocaine, include=FALSE}
+result1coke <- lm(used_cocaine ~ currently_vape, data = yrbss)
+result2coke <- lm(used_cocaine ~ currently_vape + age, data = yrbss)
+result3coke <- lm(used_cocaine ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, coke table, results='asis', echo=FALSE, message=FALSE}
+stargazer(result1coke, result2coke, result3coke, title="Results", align=TRUE, type="html")
+```
+
+### Regression: Regress E-cigarette usage against steroid use
+
+(1) $$ used_steroid = \alpha + \beta currently_vape + \epsilon $$
+
+(2) $$ used_steroid = \alpha + \beta currently_vape + age + \epsilon $$
+
+(3) $$ used_steroid = \alpha + \beta currently_vape + age + race + \epsilon $$
+
+```{r, e-cigarettes on steroid, include=FALSE}
+result1steroid <- lm(used_steroid ~ currently_vape, data = yrbss)
+result2steroid <- lm(used_steroid ~ currently_vape + age, data = yrbss)
+result3steroid <- lm(used_steroid ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, steroid table, results='asis', echo=FALSE, message=FALSE}
+stargazer(result1steroid, result2steroid, result3steroid, title="Results", align=TRUE, type="html")
+```
+
+### Regression: Regress E-cigarette usage against heroin use
+
+(1) $$ used_heroin = \alpha + \beta currently_vape + \epsilon $$
+
+(2) $$ used_heroin = \alpha + \beta currently_vape + age + \epsilon $$
+
+(3) $$ used_heroin = \alpha + \beta currently_vape + age + race + \epsilon $$
+
+```{r, e-cigarettes on heroin, include=FALSE}
+result1heroin <- lm(used_heroin ~ currently_vape, data = yrbss)
+result2heroin <- lm(used_heroin ~ currently_vape + age, data = yrbss)
+result3heroin <- lm(used_heroin ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, heroin table, results='asis', echo=FALSE, message=FALSE}
+stargazer(result1heroin, result2heroin, result3heroin, title="Results", align=TRUE, type="html")
+```
+
+### Regression: Regress E-cigarette usage against meth use
+
+(1) $$ used_meth = \alpha + \beta currently_vape + \epsilon $$
+
+(2) $$ used_meth = \alpha + \beta currently_vape + age + \epsilon $$
+
+(3) $$ used_meth = \alpha + \beta currently_vape + age + race + \epsilon $$
+
+```{r, e-cigarettes on meth, include=FALSE}
+result1meth <- lm(used_meth ~ currently_vape, data = yrbss)
+result2meth <- lm(used_meth ~ currently_vape + age, data = yrbss)
+result3meth <- lm(used_meth ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, meth table, results='asis', echo=FALSE, message=FALSE}
+stargazer(result1meth, result2meth, result3meth, title="Results", align=TRUE, type="html")
+```

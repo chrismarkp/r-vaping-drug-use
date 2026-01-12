@@ -1,0 +1,1559 @@
+---
+title: "Blog Post Data Cleaning and Set Up"
+author: "Christopher Pedersen"
+date: "4/26/2022"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r, libraries}
+# We want this library for a number of functions and tools (i.e. ggplot, case_when, rename, %>%)
+library(tidyverse)
+
+# We want this library to calculate summary statistics (summarySE)
+library(Rmisc)
+
+# We want this library to scale our graphs in a particular way
+library(scales)
+
+# We want this library to be able to display our plots all together and combine their legends
+library(patchwork)
+
+# We want this library to make our regression results look nice
+library(stargazer)
+
+# We want this library to display summary statistics nicely in the appendix
+library(vtable)
+```
+
+## Merging and Cleaning the Dataset
+
+### Reading in the Data
+
+```{r, filenames}
+# Creates a list of filenames from files in the folder that end with .csv
+filenames = list.files(pattern="*.csv") # Extracts file names from files in the same directory with a .csv
+```
+
+```{r, reading in years}
+# We want to be able to use different functions here to clean our dataset (i.e., rbindlist)
+library(data.table)
+
+# Creates an empty list called list_of_files
+list_of_files = list()
+
+# Visits each entry in the filenames
+for(name in seq_along(filenames)) {
+      label = gsub(".csv", "", filenames[name])
+      
+      list_of_files[[name]] = cbind(read_csv(paste0(filenames[name])), year=as.numeric(label))
+}
+```
+
+### Cleaning Each Year
+
+For each dataset, we want to keep only the questions that refer to age, sex, ethnicity, and drug-use. In the code below, we are renaming the respective question in each years' dataset (this will come in handy later). After we rename the questions we want, we are going to keep only the variables we want for our analysis.
+
+```{r, 1991}
+# Selecting and reassigning the 1st entry in the list of files
+list_of_files[[1]] <- 
+  list_of_files[[1]] %>%
+  
+  # Renaming question numbers to their corresponding themes to make it easier to bind all years later
+  rename(ages = Q1, gender = Q2, ethnicity = Q4, current_alcohol = Q34, current_marijuana = Q38, ever_cocaine = Q39, ever_steroid = Q44) %>%
+  
+  # Mutating multiple variables to account for missing survey questions; accounting for questions asked in other years that were not asked this year
+   mutate(current_vape = 1, ever_heroin = 1, ever_meth = 1) %>%
+  
+  # Mutating an age variable where ages are indicated by integers
+  mutate(age = case_when(ages == 1 ~ as.numeric(12),
+                         ages == 2 ~ as.numeric(13),
+                         ages == 3 ~ as.numeric(14),
+                         ages == 4 ~ as.numeric(15),
+                         ages == 5 ~ as.numeric(16),
+                         ages == 6 ~ as.numeric(17),
+                         ages == 7 ~ as.numeric(18))) %>%
+  
+  # We are mutating a sex column where 0 is female and 1 is male
+  mutate(sex = case_when(gender == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(1))) %>%
+  
+  # We are mutating a race column with explicit descriptions of each race depending on the integer answer
+  mutate(race = case_when(ethnicity == 1 ~ "white",
+                          ethnicity == 2 ~ "black",
+                          ethnicity == 3 ~ "hispanic",
+                          ethnicity == 4 ~ "asian",
+                          ethnicity == 5 ~ "native american",
+                          TRUE ~ "other")) %>%
+  
+  # Mutating a column for current vape use, this will be changed into a factor later for regression purposes
+  mutate(currently_vape = case_when(current_vape == 1 ~ "never",
+                                  TRUE ~ "never")) %>%
+  
+  # Mutating a never_alc indicator variable, 1 for never using alcohol, 0 for using alcohol
+  mutate(never_alc = ifelse(current_alcohol == 1 | is.na(current_alcohol), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_alc indicator variable, 1 for sometimes using alcohol, 0 for other
+  mutate(sometimes_alc = ifelse(current_alcohol == 2 | current_alcohol == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_alc indicator variable, 1 for often using alcohol, 0 for other
+  mutate(often_alc = ifelse(current_alcohol >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # Mutating a never_marijuana indicator variable, 1 for never using marijuana, 0 for using marijuana
+  mutate(never_marijuana = ifelse(current_marijuana == 1 | is.na(current_marijuana), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_marijuana indicator variable, 1 for sometimes using marijuana, 0 for other
+  mutate(sometimes_marijuana = ifelse(current_marijuana == 2 | current_marijuana == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_marijuana indicator variable, 1 for often using marijuana, 0 for other
+  mutate(often_marijuana = ifelse(current_marijuana >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using cocaine, where 0 is never used and 1 indicates use
+  mutate(used_cocaine = case_when(ever_cocaine == 1 ~ as.numeric(0),
+                                  ever_cocaine >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using steroids, where 0 is never used and 1 indicates use
+  mutate(used_steroid = case_when(ever_steroid == 1 ~ as.numeric(0),
+                                  ever_steroid >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using heroin, where 0 is never used and 1 indicates use
+  mutate(used_heroin = case_when(ever_heroin == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using meth, where 0 is never used and 1 indicates use
+  mutate(used_meth = case_when(ever_meth == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # This line selects which variables we want to keep within this specific year, including the ones we mutated
+  select(year, age, sex, race, currently_vape, never_alc, sometimes_alc, often_alc, never_marijuana, sometimes_marijuana, often_marijuana, used_cocaine, used_steroid, used_heroin, used_meth)
+```
+
+```{r, 1993}
+# Selecting and reassigning the 2nd entry in the list of files
+list_of_files[[2]] <- 
+  list_of_files[[2]] %>%
+  
+  # Renaming question numbers to their corresponding themes to make it easier to bind all years later
+  rename(ages = Q1, gender = Q2, ethnicity = Q4, current_alcohol = Q40, current_marijuana = Q45, ever_cocaine = Q47, ever_steroid = Q52) %>%
+  
+  # Mutating multiple variables to account for missing survey questions; accounting for questions asked in other years that were not asked this year
+   mutate(current_vape = 1, ever_heroin = 1, ever_meth = 1) %>%
+  
+  # Mutating an age variable where ages are indicated by integers
+  mutate(age = case_when(ages == 1 ~ as.numeric(12),
+                         ages == 2 ~ as.numeric(13),
+                         ages == 3 ~ as.numeric(14),
+                         ages == 4 ~ as.numeric(15),
+                         ages == 5 ~ as.numeric(16),
+                         ages == 6 ~ as.numeric(17),
+                         ages == 7 ~ as.numeric(18))) %>%
+  
+  # We are mutating a sex column where 0 is female and 1 is male
+  mutate(sex = case_when(gender == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(1))) %>%
+  
+  # We are mutating a race column with explicit descriptions of each race depending on the integer answer
+  mutate(race = case_when(ethnicity == 1 ~ "white",
+                          ethnicity == 2 ~ "black",
+                          ethnicity == 3 ~ "hispanic",
+                          ethnicity == 4 ~ "asian",
+                          ethnicity == 5 ~ "native american",
+                          TRUE ~ "other")) %>%
+  
+  # Mutating a column for current vape use, this will be changed into a factor later for regression purposes
+  mutate(currently_vape = case_when(current_vape == 1 ~ "never",
+                                  TRUE ~ "never")) %>%
+  
+  # Mutating a never_alc indicator variable, 1 for never using alcohol, 0 for using alcohol
+  mutate(never_alc = ifelse(current_alcohol == 1 | is.na(current_alcohol), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_alc indicator variable, 1 for sometimes using alcohol, 0 for other
+  mutate(sometimes_alc = ifelse(current_alcohol == 2 | current_alcohol == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_alc indicator variable, 1 for often using alcohol, 0 for other
+  mutate(often_alc = ifelse(current_alcohol >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # Mutating a never_marijuana indicator variable, 1 for never using marijuana, 0 for using marijuana
+  mutate(never_marijuana = ifelse(current_marijuana == 1 | is.na(current_marijuana), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_marijuana indicator variable, 1 for sometimes using marijuana, 0 for other
+  mutate(sometimes_marijuana = ifelse(current_marijuana == 2 | current_marijuana == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_marijuana indicator variable, 1 for often using marijuana, 0 for other
+  mutate(often_marijuana = ifelse(current_marijuana >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using cocaine, where 0 is never used and 1 indicates use
+  mutate(used_cocaine = case_when(ever_cocaine == 1 ~ as.numeric(0),
+                                  ever_cocaine >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using steroids, where 0 is never used and 1 indicates use
+  mutate(used_steroid = case_when(ever_steroid == 1 ~ as.numeric(0),
+                                  ever_steroid >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using heroin, where 0 is never used and 1 indicates use
+  mutate(used_heroin = case_when(ever_heroin == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using meth, where 0 is never used and 1 indicates use
+  mutate(used_meth = case_when(ever_meth == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # This line selects which variables we want to keep within this specific year, including the ones we mutated
+  select(year, age, sex, race, currently_vape, never_alc, sometimes_alc, often_alc, never_marijuana, sometimes_marijuana, often_marijuana, used_cocaine, used_steroid, used_heroin, used_meth)
+```
+
+```{r, 1995}
+# Selecting and reassigning the 3rd entry in the list of files
+list_of_files[[3]] <- 
+  list_of_files[[3]] %>%
+  
+  # Renaming question numbers to their corresponding themes to make it easier to bind all years later
+  rename(ages = Q1, gender = Q2, ethnicity = Q4, current_alcohol = Q38, current_marijuana = Q43, ever_cocaine = Q45, ever_steroid = Q50) %>%
+  
+  # Mutating multiple variables to account for missing survey questions; accounting for questions asked in other years that were not asked this year
+   mutate(current_vape = 1, ever_heroin = 1, ever_meth = 1) %>%
+  
+  # Mutating an age variable where ages are indicated by integers
+  mutate(age = case_when(ages == 1 ~ as.numeric(12),
+                         ages == 2 ~ as.numeric(13),
+                         ages == 3 ~ as.numeric(14),
+                         ages == 4 ~ as.numeric(15),
+                         ages == 5 ~ as.numeric(16),
+                         ages == 6 ~ as.numeric(17),
+                         ages == 7 ~ as.numeric(18))) %>%
+  
+  # We are mutating a sex column where 0 is female and 1 is male
+  mutate(sex = case_when(gender == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(1))) %>%
+  
+  # We are mutating a race column with explicit descriptions of each race depending on the integer answer
+  mutate(race = case_when(ethnicity == 1 ~ "white",
+                          ethnicity == 2 ~ "black",
+                          ethnicity == 3 ~ "hispanic",
+                          ethnicity == 4 ~ "asian",
+                          ethnicity == 5 ~ "native american",
+                          TRUE ~ "other")) %>%
+  
+  # Mutating a column for current vape use, this will be changed into a factor later for regression purposes
+  mutate(currently_vape = case_when(current_vape == 1 ~ "never",
+                                  TRUE ~ "never")) %>%
+  
+  # Mutating a never_alc indicator variable, 1 for never using alcohol, 0 for using alcohol
+  mutate(never_alc = ifelse(current_alcohol == 1 | is.na(current_alcohol), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_alc indicator variable, 1 for sometimes using alcohol, 0 for other
+  mutate(sometimes_alc = ifelse(current_alcohol == 2 | current_alcohol == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_alc indicator variable, 1 for often using alcohol, 0 for other
+  mutate(often_alc = ifelse(current_alcohol >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # Mutating a never_marijuana indicator variable, 1 for never using marijuana, 0 for using marijuana
+  mutate(never_marijuana = ifelse(current_marijuana == 1 | is.na(current_marijuana), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_marijuana indicator variable, 1 for sometimes using marijuana, 0 for other
+  mutate(sometimes_marijuana = ifelse(current_marijuana == 2 | current_marijuana == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_marijuana indicator variable, 1 for often using marijuana, 0 for other
+  mutate(often_marijuana = ifelse(current_marijuana >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using cocaine, where 0 is never used and 1 indicates use
+  mutate(used_cocaine = case_when(ever_cocaine == 1 ~ as.numeric(0),
+                                  ever_cocaine >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using steroids, where 0 is never used and 1 indicates use
+  mutate(used_steroid = case_when(ever_steroid == 1 ~ as.numeric(0),
+                                  ever_steroid >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using heroin, where 0 is never used and 1 indicates use
+  mutate(used_heroin = case_when(ever_heroin == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using meth, where 0 is never used and 1 indicates use
+  mutate(used_meth = case_when(ever_meth == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # This line selects which variables we want to keep within this specific year, including the ones we mutated
+  select(year, age, sex, race, currently_vape, never_alc, sometimes_alc, often_alc, never_marijuana, sometimes_marijuana, often_marijuana, used_cocaine, used_steroid, used_heroin, used_meth)
+```
+
+```{r, 1997}
+# Selecting and reassigning the 4th entry in the list of files
+list_of_files[[4]] <- 
+  list_of_files[[4]] %>%
+  
+  # Renaming question numbers to their corresponding themes to make it easier to bind all years later
+  rename(ages = Q1, gender = Q2, ethnicity = Q4, current_alcohol = Q38, current_marijuana = Q43, ever_cocaine = Q45, ever_steroid = Q50) %>%
+  
+  # Mutating multiple variables to account for missing survey questions; accounting for questions asked in other years that were not asked this year
+   mutate(current_vape = 1, ever_heroin = 1, ever_meth = 1) %>%
+  
+  # Mutating an age variable where ages are indicated by integers
+  mutate(age = case_when(ages == 1 ~ as.numeric(12),
+                         ages == 2 ~ as.numeric(13),
+                         ages == 3 ~ as.numeric(14),
+                         ages == 4 ~ as.numeric(15),
+                         ages == 5 ~ as.numeric(16),
+                         ages == 6 ~ as.numeric(17),
+                         ages == 7 ~ as.numeric(18))) %>%
+  
+  # We are mutating a sex column where 0 is female and 1 is male
+  mutate(sex = case_when(gender == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(1))) %>%
+  
+  # We are mutating a race column with explicit descriptions of each race depending on the integer answer
+  mutate(race = case_when(ethnicity == 1 ~ "white",
+                          ethnicity == 2 ~ "black",
+                          ethnicity == 3 ~ "hispanic",
+                          ethnicity == 4 ~ "asian",
+                          ethnicity == 5 ~ "native american",
+                          TRUE ~ "other")) %>%
+  
+  # Mutating a column for current vape use, this will be changed into a factor later for regression purposes
+  mutate(currently_vape = case_when(current_vape == 1 ~ "never",
+                                  TRUE ~ "never")) %>%
+  
+  # Mutating a never_alc indicator variable, 1 for never using alcohol, 0 for using alcohol
+  mutate(never_alc = ifelse(current_alcohol == 1 | is.na(current_alcohol), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_alc indicator variable, 1 for sometimes using alcohol, 0 for other
+  mutate(sometimes_alc = ifelse(current_alcohol == 2 | current_alcohol == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_alc indicator variable, 1 for often using alcohol, 0 for other
+  mutate(often_alc = ifelse(current_alcohol >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # Mutating a never_marijuana indicator variable, 1 for never using marijuana, 0 for using marijuana
+  mutate(never_marijuana = ifelse(current_marijuana == 1 | is.na(current_marijuana), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_marijuana indicator variable, 1 for sometimes using marijuana, 0 for other
+  mutate(sometimes_marijuana = ifelse(current_marijuana == 2 | current_marijuana == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_marijuana indicator variable, 1 for often using marijuana, 0 for other
+  mutate(often_marijuana = ifelse(current_marijuana >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using cocaine, where 0 is never used and 1 indicates use
+  mutate(used_cocaine = case_when(ever_cocaine == 1 ~ as.numeric(0),
+                                  ever_cocaine >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using steroids, where 0 is never used and 1 indicates use
+  mutate(used_steroid = case_when(ever_steroid == 1 ~ as.numeric(0),
+                                  ever_steroid >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using heroin, where 0 is never used and 1 indicates use
+  mutate(used_heroin = case_when(ever_heroin == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using meth, where 0 is never used and 1 indicates use
+  mutate(used_meth = case_when(ever_meth == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # This line selects which variables we want to keep within this specific year, including the ones we mutated
+  select(year, age, sex, race, currently_vape, never_alc, sometimes_alc, often_alc, never_marijuana, sometimes_marijuana, often_marijuana, used_cocaine, used_steroid, used_heroin, used_meth)
+```
+
+```{r, 1999}
+# Selecting and reassigning the 5th entry in the list of files
+list_of_files[[5]] <- 
+  list_of_files[[5]] %>%
+  
+  # Renaming question numbers to their corresponding themes to make it easier to bind all years later
+  rename(ages = Q1, gender = Q2, ethnicity = Q4, current_alcohol = Q41, current_marijuana = Q46, ever_cocaine = Q48, ever_heroin = Q52, ever_meth = Q53, ever_steroid = Q54) %>%
+  
+  # Mutating current_vape variable to account for missing survey questions; accounting for questions asked in other years that were not asked this year
+   mutate(current_vape = 1) %>%
+  
+  # Mutating an age variable where ages are indicated by integers
+  mutate(age = case_when(ages == 1 ~ as.numeric(12),
+                         ages == 2 ~ as.numeric(13),
+                         ages == 3 ~ as.numeric(14),
+                         ages == 4 ~ as.numeric(15),
+                         ages == 5 ~ as.numeric(16),
+                         ages == 6 ~ as.numeric(17),
+                         ages == 7 ~ as.numeric(18))) %>%
+  
+  # We are mutating a sex column where 0 is female and 1 is male
+  mutate(sex = case_when(gender == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(1))) %>%
+  
+  # We are mutating a race column with explicit descriptions of each race depending on the integer answer
+  mutate(race = case_when(ethnicity == 1 ~ "native american",
+                          ethnicity == 2 && ethnicity == 5 ~ "asian",
+                          ethnicity == 3 ~ "black",
+                          ethnicity == 4 ~ "hispanic",
+                          ethnicity == 6 ~ "white",
+                          TRUE ~ "other")) %>%
+  
+  # Mutating a column for current vape use, this will be changed into a factor later for regression purposes
+  mutate(currently_vape = case_when(current_vape == 1 ~ "never",
+                                  TRUE ~ "never")) %>%
+  
+  # Mutating a never_alc indicator variable, 1 for never using alcohol, 0 for using alcohol
+  mutate(never_alc = ifelse(current_alcohol == 1 | is.na(current_alcohol), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_alc indicator variable, 1 for sometimes using alcohol, 0 for other
+  mutate(sometimes_alc = ifelse(current_alcohol == 2 | current_alcohol == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_alc indicator variable, 1 for often using alcohol, 0 for other
+  mutate(often_alc = ifelse(current_alcohol >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # Mutating a never_marijuana indicator variable, 1 for never using marijuana, 0 for using marijuana
+  mutate(never_marijuana = ifelse(current_marijuana == 1 | is.na(current_marijuana), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_marijuana indicator variable, 1 for sometimes using marijuana, 0 for other
+  mutate(sometimes_marijuana = ifelse(current_marijuana == 2 | current_marijuana == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_marijuana indicator variable, 1 for often using marijuana, 0 for other
+  mutate(often_marijuana = ifelse(current_marijuana >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using cocaine, where 0 is never used and 1 indicates use
+  mutate(used_cocaine = case_when(ever_cocaine == 1 ~ as.numeric(0),
+                                  ever_cocaine >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using steroids, where 0 is never used and 1 indicates use
+  mutate(used_steroid = case_when(ever_steroid == 1 ~ as.numeric(0),
+                                  ever_steroid >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using heroin, where 0 is never used and 1 indicates use
+  mutate(used_heroin = case_when(ever_heroin == 1 ~ as.numeric(0),
+                                 ever_heroin >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using meth, where 0 is never used and 1 indicates use
+  mutate(used_meth = case_when(ever_meth == 1 ~ as.numeric(0),
+                               ever_meth >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # This line selects which variables we want to keep within this specific year, including the ones we mutated
+  select(year, age, sex, race, currently_vape, never_alc, sometimes_alc, often_alc, never_marijuana, sometimes_marijuana, often_marijuana, used_cocaine, used_steroid, used_heroin, used_meth)
+```
+
+```{r, 2001}
+# Selecting and reassigning the 6th entry in the list of files
+list_of_files[[6]] <- 
+  list_of_files[[6]] %>%
+  
+  # Renaming question numbers to their corresponding themes to make it easier to bind all years later
+  rename(ages = Q1, gender = Q2, ethnicity = Q4, current_alcohol = Q42, current_marijuana = Q47, ever_cocaine = Q49, ever_heroin = Q53, ever_meth = Q54, ever_steroid = Q55) %>%
+  
+  # Mutating current_vape variable to account for missing survey questions; accounting for questions asked in other years that were not asked this year
+   mutate(current_vape = 1) %>%
+  
+  # Mutating an age variable where ages are indicated by integers
+  mutate(age = case_when(ages == 1 ~ as.numeric(12),
+                         ages == 2 ~ as.numeric(13),
+                         ages == 3 ~ as.numeric(14),
+                         ages == 4 ~ as.numeric(15),
+                         ages == 5 ~ as.numeric(16),
+                         ages == 6 ~ as.numeric(17),
+                         ages == 7 ~ as.numeric(18))) %>%
+  
+  # We are mutating a sex column where 0 is female and 1 is male
+  mutate(sex = case_when(gender == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(1))) %>%
+  
+  # We are mutating a race column with explicit descriptions of each race depending on the integer answer
+  mutate(race = case_when(ethnicity == 1 ~ "native american",
+                          ethnicity == 2 && ethnicity == 5 ~ "asian",
+                          ethnicity == 3 ~ "black",
+                          ethnicity == 4 ~ "hispanic",
+                          ethnicity == 6 ~ "white",
+                          TRUE ~ "other")) %>%
+  
+  # Mutating a column for current vape use, this will be changed into a factor later for regression purposes
+  mutate(currently_vape = case_when(current_vape == 1 ~ "never",
+                                  TRUE ~ "never")) %>%
+  
+  # Mutating a never_alc indicator variable, 1 for never using alcohol, 0 for using alcohol
+  mutate(never_alc = ifelse(current_alcohol == 1 | is.na(current_alcohol), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_alc indicator variable, 1 for sometimes using alcohol, 0 for other
+  mutate(sometimes_alc = ifelse(current_alcohol == 2 | current_alcohol == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_alc indicator variable, 1 for often using alcohol, 0 for other
+  mutate(often_alc = ifelse(current_alcohol >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # Mutating a never_marijuana indicator variable, 1 for never using marijuana, 0 for using marijuana
+  mutate(never_marijuana = ifelse(current_marijuana == 1 | is.na(current_marijuana), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_marijuana indicator variable, 1 for sometimes using marijuana, 0 for other
+  mutate(sometimes_marijuana = ifelse(current_marijuana == 2 | current_marijuana == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_marijuana indicator variable, 1 for often using marijuana, 0 for other
+  mutate(often_marijuana = ifelse(current_marijuana >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using cocaine, where 0 is never used and 1 indicates use
+  mutate(used_cocaine = case_when(ever_cocaine == 1 ~ as.numeric(0),
+                                  ever_cocaine >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using steroids, where 0 is never used and 1 indicates use
+  mutate(used_steroid = case_when(ever_steroid == 1 ~ as.numeric(0),
+                                  ever_steroid >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using heroin, where 0 is never used and 1 indicates use
+  mutate(used_heroin = case_when(ever_heroin == 1 ~ as.numeric(0),
+                                 ever_heroin >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using meth, where 0 is never used and 1 indicates use
+  mutate(used_meth = case_when(ever_meth == 1 ~ as.numeric(0),
+                               ever_meth >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # This line selects which variables we want to keep within this specific year, including the ones we mutated
+  select(year, age, sex, race, currently_vape, never_alc, sometimes_alc, often_alc, never_marijuana, sometimes_marijuana, often_marijuana, used_cocaine, used_steroid, used_heroin, used_meth)
+```
+
+```{r, 2003}
+# Selecting and reassigning the 7th entry in the list of files
+list_of_files[[7]] <- 
+  list_of_files[[7]] %>%
+  
+  # Renaming question numbers to their corresponding themes to make it easier to bind all years later
+  rename(ages = Q1, gender = Q2, ethnicity = Q4, current_alcohol = Q41, current_marijuana = Q46, ever_cocaine = Q48, ever_heroin = Q52, ever_meth = Q53, ever_steroid = Q55) %>%
+  
+  # Mutating current_vape variable to account for missing survey questions; accounting for questions asked in other years that were not asked this year
+   mutate(current_vape = 1) %>%
+  
+  # Mutating an age variable where ages are indicated by integers
+  mutate(age = case_when(ages == 1 ~ as.numeric(12),
+                         ages == 2 ~ as.numeric(13),
+                         ages == 3 ~ as.numeric(14),
+                         ages == 4 ~ as.numeric(15),
+                         ages == 5 ~ as.numeric(16),
+                         ages == 6 ~ as.numeric(17),
+                         ages == 7 ~ as.numeric(18))) %>%
+  
+  # We are mutating a sex column where 0 is female and 1 is male
+  mutate(sex = case_when(gender == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(1))) %>%
+  
+  # We are mutating a race column with explicit descriptions of each race depending on the integer answer
+  mutate(race = case_when(ethnicity == 1 ~ "native american",
+                          ethnicity == 2 && ethnicity == 5 ~ "asian",
+                          ethnicity == 3 ~ "black",
+                          ethnicity == 4 ~ "hispanic",
+                          ethnicity == 6 ~ "white",
+                          TRUE ~ "other")) %>%
+  
+  # Mutating a column for current vape use, this will be changed into a factor later for regression purposes
+  mutate(currently_vape = case_when(current_vape == 1 ~ "never",
+                                  TRUE ~ "never")) %>%
+  
+  # Mutating a never_alc indicator variable, 1 for never using alcohol, 0 for using alcohol
+  mutate(never_alc = ifelse(current_alcohol == 1 | is.na(current_alcohol), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_alc indicator variable, 1 for sometimes using alcohol, 0 for other
+  mutate(sometimes_alc = ifelse(current_alcohol == 2 | current_alcohol == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_alc indicator variable, 1 for often using alcohol, 0 for other
+  mutate(often_alc = ifelse(current_alcohol >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # Mutating a never_marijuana indicator variable, 1 for never using marijuana, 0 for using marijuana
+  mutate(never_marijuana = ifelse(current_marijuana == 1 | is.na(current_marijuana), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_marijuana indicator variable, 1 for sometimes using marijuana, 0 for other
+  mutate(sometimes_marijuana = ifelse(current_marijuana == 2 | current_marijuana == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_marijuana indicator variable, 1 for often using marijuana, 0 for other
+  mutate(often_marijuana = ifelse(current_marijuana >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using cocaine, where 0 is never used and 1 indicates use
+  mutate(used_cocaine = case_when(ever_cocaine == 1 ~ as.numeric(0),
+                                  ever_cocaine >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using steroids, where 0 is never used and 1 indicates use
+  mutate(used_steroid = case_when(ever_steroid == 1 ~ as.numeric(0),
+                                  ever_steroid >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using heroin, where 0 is never used and 1 indicates use
+  mutate(used_heroin = case_when(ever_heroin == 1 ~ as.numeric(0),
+                                 ever_heroin >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using meth, where 0 is never used and 1 indicates use
+  mutate(used_meth = case_when(ever_meth == 1 ~ as.numeric(0),
+                               ever_meth >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # This line selects which variables we want to keep within this specific year, including the ones we mutated
+  select(year, age, sex, race, currently_vape, never_alc, sometimes_alc, often_alc, never_marijuana, sometimes_marijuana, often_marijuana, used_cocaine, used_steroid, used_heroin, used_meth)
+```
+
+```{r, 2005}
+# Selecting and reassigning the 8th entry in the list of files
+list_of_files[[8]] <- 
+  list_of_files[[8]] %>%
+  
+  # Renaming question numbers to their corresponding themes to make it easier to bind all years later
+  rename(ages = Q1, gender = Q2, ethnicity = Q4, current_alcohol = Q41, current_marijuana = Q46, ever_cocaine = Q48, ever_heroin = Q51, ever_meth = Q52, ever_steroid = Q54) %>%
+  
+  # Mutating current_vape variable to account for missing survey questions; accounting for questions asked in other years that were not asked this year
+   mutate(current_vape = 1) %>%
+  
+  # Mutating an age variable where ages are indicated by integers
+  mutate(age = case_when(ages == 1 ~ as.numeric(12),
+                         ages == 2 ~ as.numeric(13),
+                         ages == 3 ~ as.numeric(14),
+                         ages == 4 ~ as.numeric(15),
+                         ages == 5 ~ as.numeric(16),
+                         ages == 6 ~ as.numeric(17),
+                         ages == 7 ~ as.numeric(18))) %>%
+  
+  # We are mutating a sex column where 0 is female and 1 is male
+  mutate(sex = case_when(gender == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(1))) %>%
+  
+  # We are mutating a race column with explicit descriptions of each race depending on the integer answer
+  mutate(race = case_when(ethnicity == 1 ~ "native american",
+                          ethnicity == 2 && ethnicity == 5 ~ "asian",
+                          ethnicity == 3 ~ "black",
+                          ethnicity == 4 ~ "hispanic",
+                          ethnicity == 6 ~ "white",
+                          TRUE ~ "other")) %>%
+  
+  # Mutating a column for current vape use, this will be changed into a factor later for regression purposes
+  mutate(currently_vape = case_when(current_vape == 1 ~ "never",
+                                  TRUE ~ "never")) %>%
+  
+  # Mutating a never_alc indicator variable, 1 for never using alcohol, 0 for using alcohol
+  mutate(never_alc = ifelse(current_alcohol == 1 | is.na(current_alcohol), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_alc indicator variable, 1 for sometimes using alcohol, 0 for other
+  mutate(sometimes_alc = ifelse(current_alcohol == 2 | current_alcohol == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_alc indicator variable, 1 for often using alcohol, 0 for other
+  mutate(often_alc = ifelse(current_alcohol >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # Mutating a never_marijuana indicator variable, 1 for never using marijuana, 0 for using marijuana
+  mutate(never_marijuana = ifelse(current_marijuana == 1 | is.na(current_marijuana), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_marijuana indicator variable, 1 for sometimes using marijuana, 0 for other
+  mutate(sometimes_marijuana = ifelse(current_marijuana == 2 | current_marijuana == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_marijuana indicator variable, 1 for often using marijuana, 0 for other
+  mutate(often_marijuana = ifelse(current_marijuana >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using cocaine, where 0 is never used and 1 indicates use
+  mutate(used_cocaine = case_when(ever_cocaine == 1 ~ as.numeric(0),
+                                  ever_cocaine >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using steroids, where 0 is never used and 1 indicates use
+  mutate(used_steroid = case_when(ever_steroid == 1 ~ as.numeric(0),
+                                  ever_steroid >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using heroin, where 0 is never used and 1 indicates use
+  mutate(used_heroin = case_when(ever_heroin == 1 ~ as.numeric(0),
+                                 ever_heroin >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using meth, where 0 is never used and 1 indicates use
+  mutate(used_meth = case_when(ever_meth == 1 ~ as.numeric(0),
+                               ever_meth >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # This line selects which variables we want to keep within this specific year, including the ones we mutated
+  select(year, age, sex, race, currently_vape, never_alc, sometimes_alc, often_alc, never_marijuana, sometimes_marijuana, often_marijuana, used_cocaine, used_steroid, used_heroin, used_meth)
+```
+
+```{r, 2007}
+# Selecting and reassigning the 9th entry in the list of files
+list_of_files[[9]] <- 
+  list_of_files[[9]] %>%
+  
+  # Renaming question numbers to their corresponding themes to make it easier to bind all years later
+  rename(ages = Q1, gender = Q2, ethnicity = Q5, hispanic = Q4, current_alcohol = Q41, current_marijuana = Q47, ever_cocaine = Q49, ever_heroin = Q52, ever_meth = Q53, ever_steroid = Q55) %>%
+  
+  # Mutating current_vape variable to account for missing survey questions; accounting for questions asked in other years that were not asked this year
+   mutate(current_vape = 1) %>%
+  
+  # Mutating an age variable where ages are indicated by integers
+  mutate(age = case_when(ages == 1 ~ as.numeric(12),
+                         ages == 2 ~ as.numeric(13),
+                         ages == 3 ~ as.numeric(14),
+                         ages == 4 ~ as.numeric(15),
+                         ages == 5 ~ as.numeric(16),
+                         ages == 6 ~ as.numeric(17),
+                         ages == 7 ~ as.numeric(18))) %>%
+  
+  # We are mutating a sex column where 0 is female and 1 is male
+  mutate(sex = case_when(gender == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(1))) %>%
+  
+  # We are mutating a race column with explicit descriptions of each race depending on the character answer
+  mutate(race = case_when(ethnicity == "A" ~ "native american",
+                          ethnicity == "B" && ethnicity == "D" ~ "asian",
+                          ethnicity == "C" ~ "black",
+                          hispanic == "A" ~ "hispanic",
+                          ethnicity == "E" ~ "white",
+                          TRUE ~ "other")) %>%
+  
+  # Mutating a column for current vape use, this will be changed into a factor later for regression purposes
+  mutate(currently_vape = case_when(current_vape == 1 ~ "never",
+                                  TRUE ~ "never")) %>%
+  
+  # Mutating a never_alc indicator variable, 1 for never using alcohol, 0 for using alcohol
+  mutate(never_alc = ifelse(current_alcohol == 1 | is.na(current_alcohol), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_alc indicator variable, 1 for sometimes using alcohol, 0 for other
+  mutate(sometimes_alc = ifelse(current_alcohol == 2 | current_alcohol == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_alc indicator variable, 1 for often using alcohol, 0 for other
+  mutate(often_alc = ifelse(current_alcohol >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # Mutating a never_marijuana indicator variable, 1 for never using marijuana, 0 for using marijuana
+  mutate(never_marijuana = ifelse(current_marijuana == 1 | is.na(current_marijuana), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_marijuana indicator variable, 1 for sometimes using marijuana, 0 for other
+  mutate(sometimes_marijuana = ifelse(current_marijuana == 2 | current_marijuana == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_marijuana indicator variable, 1 for often using marijuana, 0 for other
+  mutate(often_marijuana = ifelse(current_marijuana >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using cocaine, where 0 is never used and 1 indicates use
+  mutate(used_cocaine = case_when(ever_cocaine == 1 ~ as.numeric(0),
+                                  ever_cocaine >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using steroids, where 0 is never used and 1 indicates use
+  mutate(used_steroid = case_when(ever_steroid == 1 ~ as.numeric(0),
+                                  ever_steroid >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using heroin, where 0 is never used and 1 indicates use
+  mutate(used_heroin = case_when(ever_heroin == 1 ~ as.numeric(0),
+                                 ever_heroin >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using meth, where 0 is never used and 1 indicates use
+  mutate(used_meth = case_when(ever_meth == 1 ~ as.numeric(0),
+                               ever_meth >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # This line selects which variables we want to keep within this specific year, including the ones we mutated
+  select(year, age, sex, race, currently_vape, never_alc, sometimes_alc, often_alc, never_marijuana, sometimes_marijuana, often_marijuana, used_cocaine, used_steroid, used_heroin, used_meth)
+```
+
+```{r, 2009}
+# Selecting and reassigning the 10th entry in the list of files
+list_of_files[[10]] <- 
+  list_of_files[[10]] %>%
+  
+  # Renaming question numbers to their corresponding themes to make it easier to bind all years later
+  rename(ages = Q1, gender = Q2, ethnicity = Q5, hispanic = Q4, current_alcohol = Q41, current_marijuana = Q47, ever_cocaine = Q49, ever_heroin = Q52, ever_meth = Q53, ever_steroid = Q55) %>%
+  
+  # Mutating current_vape variable to account for missing survey questions; accounting for questions asked in other years that were not asked this year
+   mutate(current_vape = 1) %>%
+  
+  # Mutating an age variable where ages are indicated by integers
+  mutate(age = case_when(ages == 1 ~ as.numeric(12),
+                         ages == 2 ~ as.numeric(13),
+                         ages == 3 ~ as.numeric(14),
+                         ages == 4 ~ as.numeric(15),
+                         ages == 5 ~ as.numeric(16),
+                         ages == 6 ~ as.numeric(17),
+                         ages == 7 ~ as.numeric(18))) %>%
+  
+  # We are mutating a sex column where 0 is female and 1 is male
+  mutate(sex = case_when(gender == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(1))) %>%
+  
+  # We are mutating a race column with explicit descriptions of each race depending on the character answer
+  mutate(race = case_when(ethnicity == "A" ~ "native american",
+                          ethnicity == "B" && ethnicity == "D" ~ "asian",
+                          ethnicity == "C" ~ "black",
+                          hispanic == "A" ~ "hispanic",
+                          ethnicity == "E" ~ "white",
+                          TRUE ~ "other")) %>%
+  
+  # Mutating a column for current vape use, this will be changed into a factor later for regression purposes
+  mutate(currently_vape = case_when(current_vape == 1 ~ "never",
+                                  TRUE ~ "never")) %>%
+  
+  # Mutating a never_alc indicator variable, 1 for never using alcohol, 0 for using alcohol
+  mutate(never_alc = ifelse(current_alcohol == 1 | is.na(current_alcohol), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_alc indicator variable, 1 for sometimes using alcohol, 0 for other
+  mutate(sometimes_alc = ifelse(current_alcohol == 2 | current_alcohol == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_alc indicator variable, 1 for often using alcohol, 0 for other
+  mutate(often_alc = ifelse(current_alcohol >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # Mutating a never_marijuana indicator variable, 1 for never using marijuana, 0 for using marijuana
+  mutate(never_marijuana = ifelse(current_marijuana == 1 | is.na(current_marijuana), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_marijuana indicator variable, 1 for sometimes using marijuana, 0 for other
+  mutate(sometimes_marijuana = ifelse(current_marijuana == 2 | current_marijuana == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_marijuana indicator variable, 1 for often using marijuana, 0 for other
+  mutate(often_marijuana = ifelse(current_marijuana >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using cocaine, where 0 is never used and 1 indicates use
+  mutate(used_cocaine = case_when(ever_cocaine == 1 ~ as.numeric(0),
+                                  ever_cocaine >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using steroids, where 0 is never used and 1 indicates use
+  mutate(used_steroid = case_when(ever_steroid == 1 ~ as.numeric(0),
+                                  ever_steroid >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using heroin, where 0 is never used and 1 indicates use
+  mutate(used_heroin = case_when(ever_heroin == 1 ~ as.numeric(0),
+                                 ever_heroin >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using meth, where 0 is never used and 1 indicates use
+  mutate(used_meth = case_when(ever_meth == 1 ~ as.numeric(0),
+                               ever_meth >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # This line selects which variables we want to keep within this specific year, including the ones we mutated
+  select(year, age, sex, race, currently_vape, never_alc, sometimes_alc, often_alc, never_marijuana, sometimes_marijuana, often_marijuana, used_cocaine, used_steroid, used_heroin, used_meth)
+```
+
+```{r, 2011}
+# Selecting and reassigning the 11th entry in the list of files
+list_of_files[[11]] <- 
+  list_of_files[[11]] %>%
+  
+  # Renaming question numbers to their corresponding themes to make it easier to bind all years later
+  rename(ages = Q1, gender = Q2, ethnicity = Q5, hispanic = Q4, current_alcohol = Q42, current_marijuana = Q48, ever_cocaine = Q50, ever_heroin = Q53, ever_meth = Q54, ever_steroid = Q56) %>%
+  
+  # Mutating current_vape variable to account for missing survey questions; accounting for questions asked in other years that were not asked this year
+   mutate(current_vape = 1) %>%
+  
+  # Mutating an age variable where ages are indicated by integers
+  mutate(age = case_when(ages == 1 ~ as.numeric(12),
+                         ages == 2 ~ as.numeric(13),
+                         ages == 3 ~ as.numeric(14),
+                         ages == 4 ~ as.numeric(15),
+                         ages == 5 ~ as.numeric(16),
+                         ages == 6 ~ as.numeric(17),
+                         ages == 7 ~ as.numeric(18))) %>%
+  
+  # We are mutating a sex column where 0 is female and 1 is male
+  mutate(sex = case_when(gender == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(1))) %>%
+  
+  # We are mutating a race column with explicit descriptions of each race depending on the character answer
+  mutate(race = case_when(ethnicity == "A" ~ "native american",
+                          ethnicity == "B" && ethnicity == "D" ~ "asian",
+                          ethnicity == "C" ~ "black",
+                          hispanic == "A" ~ "hispanic",
+                          ethnicity == "E" ~ "white",
+                          TRUE ~ "other")) %>%
+  
+  # Mutating a column for current vape use, this will be changed into a factor later for regression purposes
+  mutate(currently_vape = case_when(current_vape == 1 ~ "never",
+                                  TRUE ~ "never")) %>%
+  
+  # Mutating a never_alc indicator variable, 1 for never using alcohol, 0 for using alcohol
+  mutate(never_alc = ifelse(current_alcohol == 1 | is.na(current_alcohol), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_alc indicator variable, 1 for sometimes using alcohol, 0 for other
+  mutate(sometimes_alc = ifelse(current_alcohol == 2 | current_alcohol == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_alc indicator variable, 1 for often using alcohol, 0 for other
+  mutate(often_alc = ifelse(current_alcohol >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # Mutating a never_marijuana indicator variable, 1 for never using marijuana, 0 for using marijuana
+  mutate(never_marijuana = ifelse(current_marijuana == 1 | is.na(current_marijuana), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_marijuana indicator variable, 1 for sometimes using marijuana, 0 for other
+  mutate(sometimes_marijuana = ifelse(current_marijuana == 2 | current_marijuana == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_marijuana indicator variable, 1 for often using marijuana, 0 for other
+  mutate(often_marijuana = ifelse(current_marijuana >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using cocaine, where 0 is never used and 1 indicates use
+  mutate(used_cocaine = case_when(ever_cocaine == 1 ~ as.numeric(0),
+                                  ever_cocaine >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using steroids, where 0 is never used and 1 indicates use
+  mutate(used_steroid = case_when(ever_steroid == 1 ~ as.numeric(0),
+                                  ever_steroid >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using heroin, where 0 is never used and 1 indicates use
+  mutate(used_heroin = case_when(ever_heroin == 1 ~ as.numeric(0),
+                                 ever_heroin >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using meth, where 0 is never used and 1 indicates use
+  mutate(used_meth = case_when(ever_meth == 1 ~ as.numeric(0),
+                               ever_meth >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # This line selects which variables we want to keep within this specific year, including the ones we mutated
+  select(year, age, sex, race, currently_vape, never_alc, sometimes_alc, often_alc, never_marijuana, sometimes_marijuana, often_marijuana, used_cocaine, used_steroid, used_heroin, used_meth)
+```
+
+```{r, 2013}
+# Selecting and reassigning the 12th entry in the list of files
+list_of_files[[12]] <- 
+  list_of_files[[12]] %>%
+  
+  # Renaming question numbers to their corresponding themes to make it easier to bind all years later
+  rename(ages = Q1, gender = Q2, ethnicity = Q5, hispanic = Q4, current_alcohol = Q43, current_marijuana = Q49, ever_cocaine = Q50, ever_heroin = Q52, ever_meth = Q53, ever_steroid = Q55) %>%
+  
+  # Mutating current_vape variable to account for missing survey questions; accounting for questions asked in other years that were not asked this year
+   mutate(current_vape = 1) %>%
+  
+  # Mutating an age variable where ages are indicated by integers
+  mutate(age = case_when(ages == 1 ~ as.numeric(12),
+                         ages == 2 ~ as.numeric(13),
+                         ages == 3 ~ as.numeric(14),
+                         ages == 4 ~ as.numeric(15),
+                         ages == 5 ~ as.numeric(16),
+                         ages == 6 ~ as.numeric(17),
+                         ages == 7 ~ as.numeric(18))) %>%
+  
+  # We are mutating a sex column where 0 is female and 1 is male
+  mutate(sex = case_when(gender == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(1))) %>%
+  
+  # We are mutating a race column with explicit descriptions of each race depending on the character answer
+  mutate(race = case_when(ethnicity == "A" ~ "native american",
+                          ethnicity == "B" && ethnicity == "D" ~ "asian",
+                          ethnicity == "C" ~ "black",
+                          hispanic == "A" ~ "hispanic",
+                          ethnicity == "E" ~ "white",
+                          TRUE ~ "other")) %>%
+  
+  # Mutating a column for current vape use, this will be changed into a factor later for regression purposes
+  mutate(currently_vape = case_when(current_vape == 1 ~ "never",
+                                  TRUE ~ "never")) %>%
+  
+  # Mutating a never_alc indicator variable, 1 for never using alcohol, 0 for using alcohol
+  mutate(never_alc = ifelse(current_alcohol == 1 | is.na(current_alcohol), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_alc indicator variable, 1 for sometimes using alcohol, 0 for other
+  mutate(sometimes_alc = ifelse(current_alcohol == 2 | current_alcohol == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_alc indicator variable, 1 for often using alcohol, 0 for other
+  mutate(often_alc = ifelse(current_alcohol >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # Mutating a never_marijuana indicator variable, 1 for never using marijuana, 0 for using marijuana
+  mutate(never_marijuana = ifelse(current_marijuana == 1 | is.na(current_marijuana), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_marijuana indicator variable, 1 for sometimes using marijuana, 0 for other
+  mutate(sometimes_marijuana = ifelse(current_marijuana == 2 | current_marijuana == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_marijuana indicator variable, 1 for often using marijuana, 0 for other
+  mutate(often_marijuana = ifelse(current_marijuana >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using cocaine, where 0 is never used and 1 indicates use
+  mutate(used_cocaine = case_when(ever_cocaine == 1 ~ as.numeric(0),
+                                  ever_cocaine >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using steroids, where 0 is never used and 1 indicates use
+  mutate(used_steroid = case_when(ever_steroid == 1 ~ as.numeric(0),
+                                  ever_steroid >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using heroin, where 0 is never used and 1 indicates use
+  mutate(used_heroin = case_when(ever_heroin == 1 ~ as.numeric(0),
+                                 ever_heroin >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using meth, where 0 is never used and 1 indicates use
+  mutate(used_meth = case_when(ever_meth == 1 ~ as.numeric(0),
+                               ever_meth >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # This line selects which variables we want to keep within this specific year, including the ones we mutated
+  select(year, age, sex, race, currently_vape, never_alc, sometimes_alc, often_alc, never_marijuana, sometimes_marijuana, often_marijuana, used_cocaine, used_steroid, used_heroin, used_meth)
+```
+
+```{r, 2015}
+# Selecting and reassigning the 13th entry in the list of files
+list_of_files[[13]] <- 
+  list_of_files[[13]] %>%
+  
+  # Renaming question numbers to their corresponding themes to make it easier to bind all years later
+  rename(ages = Q1, gender = Q2, ethnicity = Q5, hispanic = Q4, current_vape = Q40, current_alcohol = Q43, current_marijuana = Q49, ever_cocaine = Q50, ever_heroin = Q52, ever_meth = Q53, ever_steroid = Q56) %>%
+  
+  # Mutating an age variable where ages are indicated by integers
+  mutate(age = case_when(ages == 1 ~ as.numeric(12),
+                         ages == 2 ~ as.numeric(13),
+                         ages == 3 ~ as.numeric(14),
+                         ages == 4 ~ as.numeric(15),
+                         ages == 5 ~ as.numeric(16),
+                         ages == 6 ~ as.numeric(17),
+                         ages == 7 ~ as.numeric(18))) %>%
+  
+  # We are mutating a sex column where 0 is female and 1 is male
+  mutate(sex = case_when(gender == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(1))) %>%
+  
+  # We are mutating a race column with explicit descriptions of each race depending on the character answer
+  mutate(race = case_when(ethnicity == "A" ~ "native american",
+                          ethnicity == "B" && ethnicity == "D" ~ "asian",
+                          ethnicity == "C" ~ "black",
+                          hispanic == "A" ~ "hispanic",
+                          ethnicity == "E" ~ "white",
+                          TRUE ~ "other")) %>%
+  
+  # Mutating a column for current vape use, this will be changed into a factor later for regression purposes
+  mutate(currently_vape = case_when(current_vape == 1 ~ "never",
+                                    current_vape == 2 ~ "sometimes",
+                                    current_vape == 3 ~ "sometimes",
+                                    current_vape >= 4 ~ "often",
+                                  TRUE ~ "never")) %>%
+  
+  # Mutating a never_alc indicator variable, 1 for never using alcohol, 0 for using alcohol
+  mutate(never_alc = ifelse(current_alcohol == 1 | is.na(current_alcohol), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_alc indicator variable, 1 for sometimes using alcohol, 0 for other
+  mutate(sometimes_alc = ifelse(current_alcohol == 2 | current_alcohol == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_alc indicator variable, 1 for often using alcohol, 0 for other
+  mutate(often_alc = ifelse(current_alcohol >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # Mutating a never_marijuana indicator variable, 1 for never using marijuana, 0 for using marijuana
+  mutate(never_marijuana = ifelse(current_marijuana == 1 | is.na(current_marijuana), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_marijuana indicator variable, 1 for sometimes using marijuana, 0 for other
+  mutate(sometimes_marijuana = ifelse(current_marijuana == 2 | current_marijuana == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_marijuana indicator variable, 1 for often using marijuana, 0 for other
+  mutate(often_marijuana = ifelse(current_marijuana >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using cocaine, where 0 is never used and 1 indicates use
+  mutate(used_cocaine = case_when(ever_cocaine == 1 ~ as.numeric(0),
+                                  ever_cocaine >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using steroids, where 0 is never used and 1 indicates use
+  mutate(used_steroid = case_when(ever_steroid == 1 ~ as.numeric(0),
+                                  ever_steroid >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using heroin, where 0 is never used and 1 indicates use
+  mutate(used_heroin = case_when(ever_heroin == 1 ~ as.numeric(0),
+                                 ever_heroin >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using meth, where 0 is never used and 1 indicates use
+  mutate(used_meth = case_when(ever_meth == 1 ~ as.numeric(0),
+                               ever_meth >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # This line selects which variables we want to keep within this specific year, including the ones we mutated
+  select(year, age, sex, race, currently_vape, never_alc, sometimes_alc, often_alc, never_marijuana, sometimes_marijuana, often_marijuana, used_cocaine, used_steroid, used_heroin, used_meth)
+```
+
+```{r, 2017}
+# Selecting and reassigning the 14th entry in the list of files
+list_of_files[[14]] <- 
+  list_of_files[[14]] %>%
+  
+  # Renaming question numbers to their corresponding themes to make it easier to bind all years later
+  rename(ages = Q1, gender = Q2, ethnicity = Q5, hispanic = Q4, current_vape = Q35, current_alcohol = Q42, current_marijuana = Q48, ever_cocaine = Q49, ever_heroin = Q51, ever_meth = Q52, ever_steroid = Q55) %>%
+  
+  # Mutating an age variable where ages are indicated by integers
+  mutate(age = case_when(ages == 1 ~ as.numeric(12),
+                         ages == 2 ~ as.numeric(13),
+                         ages == 3 ~ as.numeric(14),
+                         ages == 4 ~ as.numeric(15),
+                         ages == 5 ~ as.numeric(16),
+                         ages == 6 ~ as.numeric(17),
+                         ages == 7 ~ as.numeric(18))) %>%
+  
+  # We are mutating a sex column where 0 is female and 1 is male
+  mutate(sex = case_when(gender == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(1))) %>%
+  
+  # We are mutating a race column with explicit descriptions of each race depending on the character answer
+  mutate(race = case_when(ethnicity == "A" ~ "native american",
+                          ethnicity == "B" && ethnicity == "D" ~ "asian",
+                          ethnicity == "C" ~ "black",
+                          hispanic == "A" ~ "hispanic",
+                          ethnicity == "E" ~ "white",
+                          TRUE ~ "other")) %>%
+  
+  # Mutating a column for current vape use, this will be changed into a factor later for regression purposes
+  mutate(currently_vape = case_when(current_vape == 1 ~ "never",
+                                    current_vape == 2 ~ "sometimes",
+                                    current_vape == 3 ~ "sometimes",
+                                    current_vape >= 4 ~ "often",
+                                  TRUE ~ "never")) %>%
+  
+  # Mutating a never_alc indicator variable, 1 for never using alcohol, 0 for using alcohol
+  mutate(never_alc = ifelse(current_alcohol == 1 | is.na(current_alcohol), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_alc indicator variable, 1 for sometimes using alcohol, 0 for other
+  mutate(sometimes_alc = ifelse(current_alcohol == 2 | current_alcohol == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_alc indicator variable, 1 for often using alcohol, 0 for other
+  mutate(often_alc = ifelse(current_alcohol >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # Mutating a never_marijuana indicator variable, 1 for never using marijuana, 0 for using marijuana
+  mutate(never_marijuana = ifelse(current_marijuana == 1 | is.na(current_marijuana), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_marijuana indicator variable, 1 for sometimes using marijuana, 0 for other
+  mutate(sometimes_marijuana = ifelse(current_marijuana == 2 | current_marijuana == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_marijuana indicator variable, 1 for often using marijuana, 0 for other
+  mutate(often_marijuana = ifelse(current_marijuana >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using cocaine, where 0 is never used and 1 indicates use
+  mutate(used_cocaine = case_when(ever_cocaine == 1 ~ as.numeric(0),
+                                  ever_cocaine >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using steroids, where 0 is never used and 1 indicates use
+  mutate(used_steroid = case_when(ever_steroid == 1 ~ as.numeric(0),
+                                  ever_steroid >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using heroin, where 0 is never used and 1 indicates use
+  mutate(used_heroin = case_when(ever_heroin == 1 ~ as.numeric(0),
+                                 ever_heroin >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using meth, where 0 is never used and 1 indicates use
+  mutate(used_meth = case_when(ever_meth == 1 ~ as.numeric(0),
+                               ever_meth >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # This line selects which variables we want to keep within this specific year, including the ones we mutated
+  select(year, age, sex, race, currently_vape, never_alc, sometimes_alc, often_alc, never_marijuana, sometimes_marijuana, often_marijuana, used_cocaine, used_steroid, used_heroin, used_meth)
+```
+
+```{r, 2019}
+# Selecting and reassigning the 15th entry in the list of files
+list_of_files[[15]] <- 
+  list_of_files[[15]] %>%
+  
+  # Renaming question numbers to their corresponding themes to make it easier to bind all years later
+  rename(ages = Q1, gender = Q2, ethnicity = Q5, hispanic = Q4, current_vape = Q35, current_alcohol = Q41, current_marijuana = Q47, ever_cocaine = Q50, ever_heroin = Q52, ever_meth = Q53, ever_steroid = Q55) %>%
+  
+  # Mutating an age variable where ages are indicated by integers
+  mutate(age = case_when(ages == 1 ~ as.numeric(12),
+                         ages == 2 ~ as.numeric(13),
+                         ages == 3 ~ as.numeric(14),
+                         ages == 4 ~ as.numeric(15),
+                         ages == 5 ~ as.numeric(16),
+                         ages == 6 ~ as.numeric(17),
+                         ages == 7 ~ as.numeric(18))) %>%
+  
+  # We are mutating a sex column where 0 is female and 1 is male
+  mutate(sex = case_when(gender == 1 ~ as.numeric(0),
+                                  TRUE ~ as.numeric(1))) %>%
+  
+  # We are mutating a race column with explicit descriptions of each race depending on the character answer
+  mutate(race = case_when(ethnicity == "A" ~ "native american",
+                          ethnicity == "B" && ethnicity == "D" ~ "asian",
+                          ethnicity == "C" ~ "black",
+                          hispanic == "A" ~ "hispanic",
+                          ethnicity == "E" ~ "white",
+                          TRUE ~ "other")) %>%
+  
+  # Mutating a column for current vape use, this will be changed into a factor later for regression purposes
+  mutate(currently_vape = case_when(current_vape == 1 ~ "never",
+                                    current_vape == 2 ~ "sometimes",
+                                    current_vape == 3 ~ "sometimes",
+                                    current_vape >= 4 ~ "often",
+                                  TRUE ~ "never")) %>%
+  
+  # Mutating a never_alc indicator variable, 1 for never using alcohol, 0 for using alcohol
+  mutate(never_alc = ifelse(current_alcohol == 1 | is.na(current_alcohol), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_alc indicator variable, 1 for sometimes using alcohol, 0 for other
+  mutate(sometimes_alc = ifelse(current_alcohol == 2 | current_alcohol == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_alc indicator variable, 1 for often using alcohol, 0 for other
+  mutate(often_alc = ifelse(current_alcohol >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # Mutating a never_marijuana indicator variable, 1 for never using marijuana, 0 for using marijuana
+  mutate(never_marijuana = ifelse(current_marijuana == 1 | is.na(current_marijuana), as.numeric(1), as.numeric(0))) %>%
+  # Mutating a sometimes_marijuana indicator variable, 1 for sometimes using marijuana, 0 for other
+  mutate(sometimes_marijuana = ifelse(current_marijuana == 2 | current_marijuana == 3, as.numeric(1), as.numeric(0))) %>%
+  # Mutating a often_marijuana indicator variable, 1 for often using marijuana, 0 for other
+  mutate(often_marijuana = ifelse(current_marijuana >= 4, as.numeric(1), as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using cocaine, where 0 is never used and 1 indicates use
+  mutate(used_cocaine = case_when(ever_cocaine == 1 ~ as.numeric(0),
+                                  ever_cocaine >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using steroids, where 0 is never used and 1 indicates use
+  mutate(used_steroid = case_when(ever_steroid == 1 ~ as.numeric(0),
+                                  ever_steroid >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using heroin, where 0 is never used and 1 indicates use
+  mutate(used_heroin = case_when(ever_heroin == 1 ~ as.numeric(0),
+                                 ever_heroin >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # We are mutating an indicator variable for ever using meth, where 0 is never used and 1 indicates use
+  mutate(used_meth = case_when(ever_meth == 1 ~ as.numeric(0),
+                               ever_meth >= 2 ~ as.numeric(1),
+                                  TRUE ~ as.numeric(0))) %>%
+  
+  # This line selects which variables we want to keep within this specific year, including the ones we mutated
+  select(year, age, sex, race, currently_vape, never_alc, sometimes_alc, often_alc, never_marijuana, sometimes_marijuana, often_marijuana, used_cocaine, used_steroid, used_heroin, used_meth)
+```
+
+### Binding the Years into a Single Dataset
+
+Now that we have renamed the questions in each dataset, lets merge all the years into one large dataset. Each observation will be marked by the year it came from.
+
+```{r, bind}
+# This command is creating the large dataset called `yrbss` by binding all files in the list_of_files
+yrbss <- rbindlist(list_of_files, fill = TRUE)
+```
+
+### Converting Vape Column into Vector for Analysis Later
+
+```{r, making vape column a factor}
+# This command selects the currently_vape variable and converts all entries in it from strings to factors
+yrbss$currently_vape <- as.factor(yrbss$currently_vape)
+```
+
+### Adding Boolean Variables to Indicate Before or After Introduction of E-cigarettes
+
+```{r, boolean for before or after market intro}
+# Here we are adding a boolean variable that indicates whether or not it was before or after the introduction of e-cigarettes in 2007
+yrbss <- yrbss %>%
+  mutate(vapes_present = year >= 2007)
+```
+
+### Writing CSV file for use later
+
+```{r, write csv}
+write.csv(yrbss, file = "yrbss.csv")
+```
+
+
+## Analysis
+
+```{r, graph libraries}
+# We want this library to calculate summary statistics (summarySE)
+library(Rmisc)
+
+# We want this library to scale our graphs in a particular way
+library(scales)
+
+# We want this library to make our regression results look nice
+library(stargazer)
+```
+
+### Alcohol Use
+
+```{r, alcohol regressions, include = FALSE}
+# Storing regression results and reading coefficients
+result.1 <- lm(never_alc ~ currently_vape + age + race, data = yrbss)
+summary(result.1)
+result.1$coefficients
+
+result.2 <- lm(sometimes_alc ~ currently_vape + age + race, data = yrbss)
+summary(result.2)
+result.2$coefficients
+
+result.3 <- lm(often_alc ~ currently_vape + age + race, data = yrbss)
+summary(result.3)
+result.3$coefficients
+
+# Taking coefficients from regression results, combining them into `coefs` variable and combining to coefficient dataframe for alcohol
+coef_dfrm_alc <- data.frame(coefs = c(result.1$coefficients[1], result.1$coefficients[1] + result.1$coefficients[3], result.1$coefficients[1] + result.1$coefficients[2], 
+                                      result.2$coefficients[1], result.2$coefficients[1] + result.2$coefficients[3], result.2$coefficients[1]+ result.2$coefficients[2], 
+                                      result.3$coefficients[1], result.3$coefficients[1] + result.3$coefficients[3], result.3$coefficients[1] + result.3$coefficients[2]),
+                            model = rep(c("Never", "Sometimes", "Often"), each = 3),
+                            vaping_habits = rep(c("never_vape", "sometimes_vape", "often_vape")))
+```
+
+```{r, alcohol bar graph, echo=FALSE, message=FALSE, warning=FALSE}
+# Reordering vaping_habits variable and model variable
+coef_dfrm_alc$vaping_habits <- reorder(coef_dfrm_alc$vaping_habits, coef_dfrm_alc$coefs)
+
+coef_dfrm_alc$model <- reorder(coef_dfrm_alc$model, -coef_dfrm_alc$coefs)
+
+# Creating the graph based on the new dataset we created above
+ggplot(coef_dfrm_alc, aes(x = model, y = coefs, fill = vaping_habits)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  scale_fill_discrete(name = "Vaping Habits", labels = c("Never Vape", "Sometimes Vape", "Often Vape")) +
+  ggtitle("Effects on Alcohol Use as a Result of Vaping Habits") +
+  xlab("Alcohol Use Frequency") +
+  ylab("Likelihood")
+```
+
+```{r, never alcohol with controls, include=FALSE}
+# Running all the regressions with and without controls for never_alc
+result1never <- lm(never_alc ~ currently_vape, data = yrbss)
+result2never <- lm(never_alc ~ currently_vape + age, data = yrbss)
+result3never <- lm(never_alc ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, never table, results='asis', echo=FALSE, message=FALSE}
+# Displaying results in table
+stargazer(result1never, result2never, result3never, title="Results", align=TRUE, type="html")
+```
+
+```{r, sometimes alcohol with controls}
+# Running all the regressions with and without controls for sometimes_alc
+result1sometimes <- lm(sometimes_alc ~ currently_vape, data = yrbss)
+result2sometimes <- lm(sometimes_alc ~ currently_vape + age, data = yrbss)
+result3sometimes <- lm(sometimes_alc ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, sometimes table, results='asis', echo=FALSE, message=FALSE}
+# Displaying results in table
+stargazer(result1sometimes, result2sometimes, result3sometimes, title="Results", align=TRUE, type="html")
+```
+
+```{r, often alcohol with controls}
+# Running all the regressions with and without controls for often_alc
+result1often <- lm(often_alc ~ currently_vape, data = yrbss)
+result2often <- lm(often_alc ~ currently_vape + age, data = yrbss)
+result3often <- lm(often_alc ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, often table, results='asis', echo=FALSE, message=FALSE}
+# Displaying results in table
+stargazer(result1often, result2often, result3often, title="Results", align=TRUE, type="html")
+```
+
+### Marijuana Use
+
+```{r, marijuana regressions, include = FALSE}
+# Storing regression results and reading coefficients
+mjresult.1 <- lm(never_marijuana ~ currently_vape + age + race, data = yrbss)
+summary(mjresult.1)
+mjresult.1$coefficients
+
+mjresult.2 <- lm(sometimes_marijuana ~ currently_vape + age + race, data = yrbss)
+summary(mjresult.2)
+mjresult.2$coefficients
+
+mjresult.3 <- lm(often_marijuana ~ currently_vape + age + race, data = yrbss)
+summary(mjresult.3)
+mjresult.3$coefficients
+
+# Taking coefficients from regression results, combining them into `coefs` variable and combining to coefficient dataframe for marijuana
+coef_dfrm_mj <- data.frame(coefs = c(mjresult.1$coefficients[1], mjresult.1$coefficients[1] + mjresult.1$coefficients[3], mjresult.1$coefficients[1] + mjresult.1$coefficients[2], 
+                                      mjresult.2$coefficients[1], mjresult.2$coefficients[1] + mjresult.2$coefficients[3], mjresult.2$coefficients[1] + mjresult.2$coefficients[2], 
+                                      mjresult.3$coefficients[1], mjresult.3$coefficients[1] + mjresult.3$coefficients[3], mjresult.3$coefficients[1] + mjresult.3$coefficients[2]),
+                            model = rep(c("Never", "Sometimes", "Often"), each = 3),
+                            vaping_habits = rep(c("never_vape", "often_vape", "sometimes_vape")))
+```
+
+```{r, marijuana bar graph, echo=FALSE, message=FALSE, warning=FALSE}
+# Reordering vaping_habits variable and model variable
+coef_dfrm_mj$vaping_habits <- reorder(coef_dfrm_mj$vaping_habits, coef_dfrm_mj$coefs)
+
+coef_dfrm_mj$model <- reorder(coef_dfrm_mj$model, -coef_dfrm_mj$coefs)
+
+# Creating bar plot for marijuana
+ggplot(coef_dfrm_mj, aes(x = model, y = coefs, fill = vaping_habits)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  scale_fill_discrete(name = "Vaping Habits", labels = c("Never Vape", "Often Vape", "Sometimes Vape")) +
+  ggtitle("Effects on Marijuana Use as a Result of Vaping Habits") +
+  xlab("Marijuana Use Frequency") +
+  ylab("Likelihood")
+```
+
+```{r, never mj with controls}
+# Running all the regressions with and without controls for never_marijuana
+result1nevermj <- lm(never_marijuana ~ currently_vape, data = yrbss)
+result2nevermj <- lm(never_marijuana ~ currently_vape + age, data = yrbss)
+result3nevermj <- lm(never_marijuana ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, never mj table, results='asis', echo=FALSE, message=FALSE}
+# Display in nice table
+stargazer(result1nevermj, result2nevermj, result3nevermj, title="Results", align=TRUE, type="html")
+```
+
+```{r, sometimes mj with controls}
+# Running all the regressions with and without controls for sometimes_marijuana
+result1sometimesmj <- lm(sometimes_marijuana ~ currently_vape, data = yrbss)
+result2sometimesmj <- lm(sometimes_marijuana ~ currently_vape + age, data = yrbss)
+result3sometimesmj <- lm(sometimes_marijuana ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, sometimes mj table, results='asis', echo=FALSE, message=FALSE}
+# Display in nice table
+stargazer(result1sometimesmj, result2sometimesmj, result3sometimesmj, title="Results", align=TRUE, type="html")
+```
+
+```{r, often mj with controls}
+# Running all the regressions with and without controls for often_marijuana
+result1oftenmj <- lm(often_marijuana ~ currently_vape, data = yrbss)
+result2oftenmj <- lm(often_marijuana ~ currently_vape + age, data = yrbss)
+result3oftenmj <- lm(often_marijuana ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, often mj table, results='asis', echo=FALSE, message=FALSE}
+# Display in nice table
+stargazer(result1oftenmj, result2oftenmj, result3oftenmj, title="Results", align=TRUE, type="html")
+```
+
+### Cocaine Use
+
+```{r, cocaine summary stats, include=FALSE}
+# Calculates the summary statistics of the used_cocaine variable, grouped by whether or not vapes were present
+summary_stats_cocaine <- summarySE(yrbss, measurevar = "used_cocaine", groupvars = c("vapes_present"), na.rm = TRUE)
+```
+
+```{r, cocaine bar graph, include=FALSE}
+# Drop missing value row
+summary_stats_cocaine2 <- summary_stats_cocaine %>%
+  na.omit()
+
+# Generate a palette for us to pull from
+cbbPalette <- c("#000000", "#E69F00")
+
+# Plot
+cocaine_bar <- ggplot(summary_stats_cocaine2, aes(x = vapes_present, y = used_cocaine)) +
+  # Implements bar graph
+  geom_bar(position=position_dodge(), stat="identity", aes(fill = cbbPalette)) +
+  # Adds error bars to represent the confidence interval for each bar
+  geom_errorbar(aes(ymin=used_cocaine - se, ymax= used_cocaine + se), width=.2) +
+  # Adds mean point to the top of each bar
+  geom_point() +
+  # Sets the y-axis scale for the graph
+  scale_y_continuous(limits=c(0.03,0.10),oob = rescale_none) +
+  # Labels the legend
+  scale_fill_discrete(name = "Presence of E-cigarettes in US", labels = c("Not Present", "Present")) +
+  # Assigns title to graph
+  ggtitle("Cocaine Use") +
+  # Renames the y-axis
+  ylab("Prop of Survey Respondents") +
+  # Removes all text and labels from x-axis because our legend does that for us
+  theme(axis.title.x=element_blank(),
+        axis.text.x=element_blank(),
+        axis.ticks.x=element_blank())
+```
+
+### Steroid Use
+
+```{r, steroid summary stats, include=FALSE}
+# Calculates the summary statistics of the used_steroid variable, grouped by whether or not vapes were present
+summary_stats_steroid <- summarySE(yrbss, measurevar = "used_steroid", groupvars = c("vapes_present"), na.rm = TRUE)
+```
+
+```{r, steroid bar graph, include=FALSE}
+# Drop missing value row
+summary_stats_steroid2 <- summary_stats_steroid %>%
+  na.omit()
+
+# Plot
+steroid_bar <- ggplot(summary_stats_steroid2, aes(x = vapes_present, y = used_steroid)) + 
+  # Implements bar graph
+  geom_bar(position=position_dodge(), stat="identity", aes(fill = cbbPalette)) +
+  # Adds error bars to represent the confidence interval for each bar
+  geom_errorbar(aes(ymin=used_steroid - se, ymax= used_steroid + se), width=.2) +
+  # Adds mean point to the top of each bar
+  geom_point() +
+  # Sets the y-axis scale for the graph
+  scale_y_continuous(limits=c(0,0.05),oob = rescale_none) +
+  # Labels the legend
+  scale_fill_discrete(name = "Presence of E-cigarettes in US", labels = c("Not Present", "Present")) +
+  # Assigns title to graph
+  ggtitle("Steroid Use") +
+  # Renames the y-axis
+  ylab("Prop of Survey Respondents") +
+  # Removes all text and labels from x-axis because our legend does that for us
+  theme(axis.title.x=element_blank(),
+        axis.text.x=element_blank(),
+        axis.ticks.x=element_blank())
+```
+
+### Heroin Use
+
+```{r, heroin summary stats, include=FALSE}
+# Calculates the summary statistics of the used_heroin variable, grouped by whether or not vapes were present
+summary_stats_heroin <- summarySE(yrbss, measurevar = "used_heroin", groupvars = c("vapes_present"), na.rm = TRUE)
+```
+
+```{r, heroin bar graph, include=FALSE}
+# Drop missing value row
+summary_stats_heroin2 <- summary_stats_heroin %>%
+  na.omit()
+
+# Plot
+heroin_bar <- ggplot(summary_stats_heroin2, aes(x = vapes_present, y = used_heroin)) + 
+  # Implements bar graph
+  geom_bar(position=position_dodge(), stat="identity", aes(fill = cbbPalette)) +
+  # Adds error bars to represent the confidence interval for each bar
+  geom_errorbar(aes(ymin=used_heroin - se, ymax= used_heroin + se), width=.2) +
+  # Adds mean point to the top of each bar
+  geom_point() +
+  # Sets the y-axis scale for the graph
+  scale_y_continuous(limits=c(0,0.05),oob = rescale_none) +
+  # Labels the legend
+  scale_fill_discrete(name = "Presence of E-cigarettes in US", labels = c("Not Present", "Present")) +
+  # Assigns title to graph
+  ggtitle("Heroin Use") +
+  # Renames the y-axis
+  ylab("Prop of Survey Respondents") +
+  # Removes all text and labels from x-axis because our legend does that for us
+  theme(axis.title.x=element_blank(),
+        axis.text.x=element_blank(),
+        axis.ticks.x=element_blank())
+```
+
+### Meth Use
+
+```{r, meth summary stats, include=FALSE}
+# Calculates the summary statistics of the used_steroid variable, grouped by whether or not vapes were present
+summary_stats_meth <- summarySE(yrbss, measurevar = "used_meth", groupvars = c("vapes_present"), na.rm = TRUE)
+```
+
+```{r, meth bar graph, include=FALSE}
+# Drop missing value row
+summary_stats_meth2 <- summary_stats_meth %>%
+  na.omit()
+
+# Plot
+meth_bar <- ggplot(summary_stats_meth2, aes(x = vapes_present, y = used_meth)) + 
+  # Implements bar graph
+  geom_bar(position=position_dodge(), stat="identity", aes(fill = cbbPalette)) +
+  # Adds error bars to represent the confidence interval for each bar
+  geom_errorbar(aes(ymin=used_meth - se, ymax= used_meth + se), width=.2) +
+  # Adds mean point to the top of each bar
+  geom_point() +
+  # Sets the y-axis scale for the graph
+  scale_y_continuous(limits=c(0,0.05),oob = rescale_none) +
+  # Labels the legend
+  scale_fill_discrete(name = "Presence of E-cigarettes in US", labels = c("Not Present", "Present")) +
+  # Assigns title to graph
+  ggtitle("Meth Use") +
+  # Renames the y-axis
+  ylab("Prop of Survey Respondents") +
+  # Removes all text and labels from x-axis because our legend does that for us
+  theme(axis.title.x=element_blank(),
+        axis.text.x=element_blank(),
+        axis.ticks.x=element_blank())
+```
+
+### All Other Drug Bar Graphs in One Display
+
+```{r, patchwork bar graphs other drugs, echo=FALSE, message=FALSE, warning=FALSE}
+# This line displays all of the bar graphs we made above in one single output, collects all the legends
+cocaine_bar + steroid_bar + heroin_bar + meth_bar +
+  plot_layout(guides = 'collect')
+```
+
+## Regression Model
+
+### E-cigarette usage on cocaine
+
+```{r, e-cigarettes on cocaine, include=FALSE}
+# Running all regressions with and without controls
+result1coke <- lm(used_cocaine ~ currently_vape, data = yrbss)
+result2coke <- lm(used_cocaine ~ currently_vape + age, data = yrbss)
+result3coke <- lm(used_cocaine ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, coke table, results='asis', echo=FALSE, message=FALSE}
+# Displaying in nice table
+stargazer(result1coke, result2coke, result3coke, title="Results", align=TRUE, type="html")
+```
+
+### E-cigarette usage on steroids
+
+```{r, e-cigarettes on steroid, include=FALSE}
+# Running all regressions with and without controls
+result1steroid <- lm(used_steroid ~ currently_vape, data = yrbss)
+result2steroid <- lm(used_steroid ~ currently_vape + age, data = yrbss)
+result3steroid <- lm(used_steroid ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, steroid table, results='asis', echo=FALSE, message=FALSE}
+# Display in nice table
+stargazer(result1steroid, result2steroid, result3steroid, title="Results", align=TRUE, type="html")
+```
+
+### E-cigarette usage on heroin
+
+```{r, e-cigarettes on heroin, include=FALSE}
+# Running all regressions with and without controls
+result1heroin <- lm(used_heroin ~ currently_vape, data = yrbss)
+result2heroin <- lm(used_heroin ~ currently_vape + age, data = yrbss)
+result3heroin <- lm(used_heroin ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, heroin table, results='asis', echo=FALSE, message=FALSE}
+# Display in nice table
+stargazer(result1heroin, result2heroin, result3heroin, title="Results", align=TRUE, type="html")
+```
+
+### E-cigarette usage on meth
+
+```{r, e-cigarettes on meth, include=FALSE}
+# Running all regressions with and without controls
+result1meth <- lm(used_meth ~ currently_vape, data = yrbss)
+result2meth <- lm(used_meth ~ currently_vape + age, data = yrbss)
+result3meth <- lm(used_meth ~ currently_vape + age + race, data = yrbss)
+```
+
+```{r, meth table, results='asis', echo=FALSE, message=FALSE}
+# Display in nice table
+stargazer(result1meth, result2meth, result3meth, title="Results", align=TRUE, type="html")
+```
